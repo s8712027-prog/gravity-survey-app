@@ -19,11 +19,13 @@ const FLIP_SEEDS = Array.from({ length: 40 }, (_, i) => 301 + i);
 const EARTH_MODES = { known: ["視為已知", "known"], shared: ["測距資料共用一份", "shared by the ranging sets"], each: ["每組測距資料各自估", "fitted by each ranging set"] };
 const EARTH_SETTING = { known: "known", shared: "shared_by_ranging_sets", each: "fitted_per_ranging_set" };
 const EARTH_RADIO = { "0": "known", "2": "shared", "1": "each" };
+// 物理強化 1b：這次的結果是不是「古柏帶環一起估」算的（看結果的設定，不看目前的選項）
+const ringFitted = () => !!(state.settings && state.settings.kuiper_ring === "fitted_shared_44AU");
 const $ = (s) => document.querySelector(s);
 
 const state = { payload: null, selected: new Set(), radii: new Set([50, 100, 200, 400]), results: {}, view: null, logQ: null,
   detected: null, readouts: {}, setupMs: null, running: false, settings: null, layer: "limit", probe: null, detail: null,
-  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: "known" };
+  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: "known", ring: false };
 try { state.lang = localStorage.getItem("gs-lang") || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en"); } catch { /* 私密模式 */ }
 const T = (zh, en) => (state.lang === "en" ? en : zh);
 const psiName = (psi) => ({ "-45": T("偏南 45°", "45° south"), "0": T("正東", "due east"), "45": T("偏北 45°", "45° north") })[String(psi)];
@@ -129,12 +131,44 @@ async function setEarth() {
   state.earth = v;
   document.querySelectorAll("input[name=earth]").forEach((r) => (r.disabled = true));
   try {
-    if (rebuild) await Promise.all(workers.map((w) => call(w, { type: "options", earth: v !== "known" })));
+    if (rebuild) await Promise.all(workers.map((w) => call(w, { type: "options", earth: v !== "known", ring: state.ring })));
+    const cleared = rebuild && clearResults();
     const [zh, en] = EARTH_MODES[v];
-    setStatus(`地球軌道改成「${zh}」。按「計算」。`, `Earth's orbit: ${en}. Press Compute.`);
+    setStatus(`地球軌道改成「${zh}」。${cleared ? "上一次的結果已清掉，" : ""}按「計算」。`, `Earth's orbit: ${en}. ${cleared ? "Previous results cleared. " : ""}Press Compute.`);
   } finally {
     document.querySelectorAll("input[name=earth]").forEach((r) => (r.disabled = false));
   }
+}
+// 物理強化 1b：古柏帶環的質量一起估（全部資料共用一份；engine/ring.js）。背景執行緒照目前的地球軌道選項重建引擎。
+async function setRing() {
+  const v = $("input[name=ring]:checked").value === "1";
+  if (v === state.ring) return;
+  if (state.running) {
+    $(`input[name=ring][value="${state.ring ? "1" : "0"}"]`).checked = true;
+    setStatus("正在計算，算完再切換古柏帶環。", "Computing: switch the Kuiper-belt ring after it finishes.", "err");
+    return;
+  }
+  state.ring = v;
+  document.querySelectorAll("input[name=ring]").forEach((r) => (r.disabled = true));
+  try {
+    await Promise.all(workers.map((w) => call(w, { type: "options", earth: state.earth !== "known", ring: v })));
+    const cl = clearResults() ? ["上一次的結果已清掉，", "Previous results cleared. "] : ["", ""];
+    setStatus(v ? `古柏帶環改成「一起估環質量」。${cl[0]}按「計算」。` : `古柏帶環改成「不估」（原模型）。${cl[0]}按「計算」。`,
+      v ? `Kuiper-belt ring: mass fitted together. ${cl[1]}Press Compute.` : `Kuiper-belt ring: not fitted (original model). ${cl[1]}Press Compute.`);
+  } finally {
+    document.querySelectorAll("input[name=ring]").forEach((r) => (r.disabled = false));
+  }
+}
+// 引擎重建（地球軌道「視為已知」↔ 其他、古柏帶環）之後，背景執行緒裡沒有上一次的選擇，舊結果留在畫面上，
+//   點方向、切距離會出錯（v0.2.4 就有：TypeError: ids is not iterable；強化 1b 在瀏覽器裡抓到）。所以一起清掉；有清回傳 true。
+function clearResults() {
+  if (!state.settings) return false;
+  state.results = {}; state.readouts = {}; state.view = null; state.probe = null; state.detail = null; state.flip = null; state.eig = null; state.sky = null; state.gof = {};
+  state.settings = null; state.ringFit = null;
+  $("#card-detail").hidden = true; $("#eig-out").innerHTML = ""; $("#sky-out").innerHTML = "";
+  ["#exp-csv", "#exp-json", "#exp-png", "#eig-run", "#sky-run"].forEach((q) => ($(q).disabled = true));
+  renderTabs(); drawMap(); renderReadout(); probeText(); renderTrust();
+  return true;
 }
 function markStale() {
   if (Object.keys(state.results).length) setStatus("資料改了：按「計算」重算。", "Data changed: press Compute to recompute.");
@@ -155,7 +189,7 @@ async function run() {
   state.running = true; $("#run").disabled = true;
   state.results = {}; state.readouts = {}; state.view = null; state.probe = null; state.detail = null; state.flip = null; state.eig = null; state.sky = null; state.gof = {};
   $("#card-detail").hidden = true;
-  state.settings = { nodes: ids, data_sets: ids, radii, nsides, psis: PSIS, workers: NW, earth_orbit: EARTH_SETTING[state.earth] };
+  state.settings = { nodes: ids, data_sets: ids, radii, nsides, psis: PSIS, workers: NW, earth_orbit: EARTH_SETTING[state.earth], kuiper_ring: state.ring ? "fitted_shared_44AU" : "not_fitted" };
   try {
     setStatus("準備資料（每個背景執行緒各建一份）…", "Preparing data (one copy per background thread)…"); setBar(0);
     const t0 = performance.now();
@@ -164,6 +198,7 @@ async function run() {
     const sel = await Promise.all(workers.map((w) => call(w, { type: "select", ids: state.settings.nodes })));
     state.setupMs = { select: performance.now() - t0, perWorker: sel.map((s) => s.ms) };
     state.logQ = sel[0].logQ; state.detected = sel[0].detected; state.lim = sel[0].lim;
+    state.ringFit = state.ring ? { mass: sel[0].ringMass, sigma: sel[0].ringMassSigma } : null;
     const total = radii.length * nsides.reduce((s, n) => s + npix(n), 0);
     let done = 0;
     for (const ns of nsides) {
@@ -193,8 +228,8 @@ async function run() {
     }
     setBar(1);
     const tt = Object.values(state.results).flatMap((x) => Object.entries(x).map(([ns, v]) => `${v.summary.R} AU×${npix(+ns)}：${v.seconds.toFixed(1)} s`));
-    setStatus(`完成（地球軌道：${EARTH_MODES[state.earth][0]}；${NW} 個背景執行緒；準備 ${(state.setupMs.select / 1000).toFixed(1)} s；${tt.join("、")}）。`,
-      `Done (Earth's orbit: ${EARTH_MODES[state.earth][1]}; ${NW} background threads; setup ${(state.setupMs.select / 1000).toFixed(1)} s; ${tt.join(", ")}).`);
+    setStatus(`完成（地球軌道：${EARTH_MODES[state.earth][0]}；古柏帶環：${state.ring ? "一起估" : "不估"}；${NW} 個背景執行緒；準備 ${(state.setupMs.select / 1000).toFixed(1)} s；${tt.join("、")}）。`,
+      `Done (Earth's orbit: ${EARTH_MODES[state.earth][1]}; Kuiper-belt ring: ${state.ring ? "fitted" : "not fitted"}; ${NW} background threads; setup ${(state.setupMs.select / 1000).toFixed(1)} s; ${tt.join(", ")}).`);
     ["#exp-csv", "#exp-json", "#exp-png", "#eig-run", "#sky-run"].forEach((s) => ($(s).disabled = false));
     runFlip();
   } catch (e) {
@@ -314,6 +349,8 @@ function drawMap() {
 function mapKey() {
   if (state.layer === "dom") return T("顏色＝這個方向資訊占比最大的那組資料（最鬆的運動方向）；點一個方向看各組的占比與拿掉它的上限。",
     "Colour = the data set carrying the largest share of information in that direction (loosest direction of motion); tap a direction for shares and leave-one-out limits.");
+  if (state.layer === "ring" && ringFitted()) return T("古柏帶環已經和攝動體一起估、扣掉了，這個圖層沒有意義（全部是 0）。要看盲區，把古柏帶環改成「不估」再算。",
+    "The Kuiper-belt ring was fitted together with the perturber and removed, so this layer is empty (all 0). To see the blind spot, set the ring to “not fitted” and compute again.");
   if (state.layer === "ring") return T("顏色越深＝點質量和黃道面上的環（39.4、44、47.8 AU）越分不清（cos² 越接近 1）。擬合過古柏帶環的星曆，在深色的方向可能已經吸收了訊號。",
     "Darker = a point mass is harder to tell apart from a ring in the ecliptic (39.4, 44, 47.8 AU; cos² closer to 1). Ephemerides that fit a Kuiper-belt ring may already have absorbed the signal in dark directions.");
   return T("顏色越接近底色＝上限越緊、越醒目＝越鬆；＋ 最緊的方向、× 最鬆的方向；灰色＝所有質量都被排除（只在有偵測時出現）；粗線是黃道，黃經向左增加。",
@@ -371,8 +408,8 @@ function probeText() {
   if (!f || !pr || pr.nside !== f.nside) { el.textContent = T("點天空圖上的任一點，看那個方向的數字、上限曲線、各組資料的貢獻。", "Tap any point on the map for its numbers, the limit-vs-distance curve and each data set's contribution."); return; }
   const row = f.rows[pr.pix], e = entryOf(row);
   const per = row.per.map((x) => `${psiName(x.psi)} ${fmt(x.m_up)}`).join(T("；", "; "));
-  el.innerHTML = T(`<b>黃經 ${row.lam.toFixed(1)}°、黃緯 ${row.beta.toFixed(1)}°、${state.view} AU</b>：99% 上限 ${fmt(f.summary.loose[pr.pix])} 地球質量（最鬆的運動方向）。各運動方向：${per}。決定的資料組：${esc(labelOf(state.settings.nodes[e.dom ?? 0]))}（${Math.round(100 * (e.domShare ?? 0))}%）；盲區 cos² ${(e.ring ?? 0).toFixed(2)}。`,
-    `<b>Longitude ${row.lam.toFixed(1)}°, latitude ${row.beta.toFixed(1)}°, ${state.view} AU</b>: 99% limit ${fmt(f.summary.loose[pr.pix])} Earth masses (loosest direction of motion). By direction of motion: ${per}. Deciding data set: ${esc(labelOf(state.settings.nodes[e.dom ?? 0]))} (${Math.round(100 * (e.domShare ?? 0))}%); blind-spot cos² ${(e.ring ?? 0).toFixed(2)}.`);
+  el.innerHTML = T(`<b>黃經 ${row.lam.toFixed(1)}°、黃緯 ${row.beta.toFixed(1)}°、${state.view} AU</b>：99% 上限 ${fmt(f.summary.loose[pr.pix])} 地球質量（最鬆的運動方向）。各運動方向：${per}。決定的資料組：${esc(labelOf(state.settings.nodes[e.dom ?? 0]))}（${Math.round(100 * (e.domShare ?? 0))}%）；${ringFitted() ? "古柏帶環已一起估" : `盲區 cos² ${(e.ring ?? 0).toFixed(2)}`}。`,
+    `<b>Longitude ${row.lam.toFixed(1)}°, latitude ${row.beta.toFixed(1)}°, ${state.view} AU</b>: 99% limit ${fmt(f.summary.loose[pr.pix])} Earth masses (loosest direction of motion). By direction of motion: ${per}. Deciding data set: ${esc(labelOf(state.settings.nodes[e.dom ?? 0]))} (${Math.round(100 * (e.domShare ?? 0))}%); ${ringFitted() ? "Kuiper-belt ring fitted" : `blind-spot cos² ${(e.ring ?? 0).toFixed(2)}`}.`);
 }
 
 // ── 這個方向：上限曲線、每組資料的貢獻、盲區 ──
@@ -398,7 +435,7 @@ function renderDetail() {
     `<b>Longitude ${d.lam.toFixed(1)}°, latitude ${d.beta.toFixed(1)}°</b> (limit at ${d.R} AU: ${fmt(d.excludedAll ? null : d.m_up)} Earth masses; motion ${psiName(d.psi)})`);
   drawCurve(d.curve);
   $("#curve-table").innerHTML = `<thead><tr><th>${T("距離（AU）", "Distance (AU)")}</th><th>${T("99% 上限（地球質量）", "99% limit (Earth masses)")}</th><th>${T("上限 ÷ R³", "Limit ÷ R³")}</th><th>${T("盲區 cos²", "Blind cos²")}</th></tr></thead><tbody>` +
-    d.curve.map((c) => `<tr><td>${c.R}</td><td>${fmt(c.excludedAll ? null : c.m_up)}</td><td>${Number.isFinite(c.m_up) && !c.excludedAll ? (c.m_up / c.R ** 3).toExponential(2) : "—"}</td><td>${c.ring.toFixed(3)}</td></tr>`).join("") + "</tbody>";
+    d.curve.map((c) => `<tr><td>${c.R}</td><td>${fmt(c.excludedAll ? null : c.m_up)}</td><td>${Number.isFinite(c.m_up) && !c.excludedAll ? (c.m_up / c.R ** 3).toExponential(2) : "—"}</td><td>${ringFitted() ? "—" : c.ring.toFixed(3)}</td></tr>`).join("") + "</tbody>";
   const rows = (d.loo.length ? d.loo : d.per).map((q) => {
     const without = q.m_up_without === undefined ? "—" : fmt(q.excludedAll_without ? null : q.m_up_without);
     let note = "";
@@ -410,6 +447,12 @@ function renderDetail() {
     return `<tr><td>${esc(labelOf(q.id))}</td><td>${(100 * q.share).toFixed(1)}%</td><td>${without}</td><td class="left">${note}</td></tr>`;
   });
   $("#contrib").innerHTML = `<thead><tr><th>${T("資料組", "Data set")}</th><th>${T("資訊占比", "Information share")}</th><th>${T("拿掉它的上限", "Limit without it")}</th><th class="left">${T("說明", "Note")}</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+  if (ringFitted() && state.ringFit) {
+    const rf = state.ringFit;
+    $("#blind").innerHTML = T(`<b>古柏帶環</b>：環（黃道面、44 AU）的質量和攝動體一起估，全部資料共用一份：估計 ${rf.mass.toExponential(2)} ± ${rf.sigma.toExponential(2)} 地球質量（相對於參考星曆已有的環）。這裡的上限已經是環質量自由時的上限，不用再放寬。`,
+      `<b>Kuiper-belt ring</b>: the ring's mass (ecliptic, 44 AU) is fitted together with the perturber, one value shared by all data sets: ${rf.mass.toExponential(2)} ± ${rf.sigma.toExponential(2)} Earth masses (relative to the ring already in the reference ephemeris). The limit here already allows a free ring mass; no further loosening is needed.`);
+    return;
+  }
   const ring = d.ring;
   $("#blind").innerHTML = T(`<b>盲區</b>：這個方向的點質量和 ${d.ringR ?? "—"} AU 的黃道環訊號 cos² ＝ ${ring.toFixed(3)}。` +
       (ring >= 0.9 ? `幾乎分不清：如果參考星曆擬合過古柏帶環，這裡的上限可能放寬到約 ×${d.ringFreeFactor.toFixed(2)}。` : ring >= 0.5 ? `部分相似：環質量自由時上限約放寬 ×${d.ringFreeFactor.toFixed(2)}。` : "分得清楚。"),
@@ -733,8 +776,8 @@ function renderEig() {
     : T("前兩名在抽樣誤差內分不出高下。", "The top two are not separable within the sampling error.");
   $("#eig-out").innerHTML = `<div class="table-wrap"><table class="summary small"><thead><tr><th>#</th><th class="left">${T("候選觀測", "Candidate")}</th><th>σ</th><th>${T("期望資訊增益（nats）", "Expected information gain (nats)")}</th><th>${T("比下一名多（成對）", "Ahead of next (paired)")}</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p>${verdict}</p>
-    <p class="muted">${T(`距離 ${E.R} AU；假說 ${E.K} 個方向×運動方向 × ${E.NM} 個質量（${E.masses[0].toPrecision(2)}–${E.masses[1].toPrecision(2)} 地球質量，同潮汐強度）；先驗＝目前資料，熵 ${E.H0.toFixed(2)} nats；${E.draws} 次抽樣、各候選用同一組亂數；${(E.ms / 1000).toFixed(1)} s。前提：這個距離、這個質量範圍內有一個攝動體。短弧的定位（例如四年）幾乎不給資訊，因為訊號會被軌道初值吸收。`,
-      `Distance ${E.R} AU; hypotheses: ${E.K} direction×motion cells × ${E.NM} masses (${E.masses[0].toPrecision(2)}–${E.masses[1].toPrecision(2)} Earth masses, same tidal strength); prior = current data, entropy ${E.H0.toFixed(2)} nats; ${E.draws} draws, common random numbers across candidates; ${(E.ms / 1000).toFixed(1)} s. Assumes one perturber within this distance and mass range. Short-arc astrometry (e.g. four years) gives almost no information: the signal is absorbed by the orbital elements.`)}</p>`;
+    <p class="muted">${T(`距離 ${E.R} AU；假說 ${E.K} 個方向×運動方向 × ${E.NM} 個質量（${E.masses[0].toPrecision(2)}–${E.masses[1].toPrecision(2)} 地球質量，同潮汐強度）；先驗＝目前資料，熵 ${E.H0.toFixed(2)} nats；${E.draws} 次抽樣、各候選用同一組亂數；${(E.ms / 1000).toFixed(1)} s。前提：這個距離、這個質量範圍內有一個攝動體。短弧的定位（例如四年）幾乎不給資訊，因為訊號會被軌道初值吸收。${ringFitted() ? "古柏帶環一起估時，這裡的候選觀測沒有扣環，增益稍微樂觀。" : ""}`,
+      `Distance ${E.R} AU; hypotheses: ${E.K} direction×motion cells × ${E.NM} masses (${E.masses[0].toPrecision(2)}–${E.masses[1].toPrecision(2)} Earth masses, same tidal strength); prior = current data, entropy ${E.H0.toFixed(2)} nats; ${E.draws} draws, common random numbers across candidates; ${(E.ms / 1000).toFixed(1)} s. Assumes one perturber within this distance and mass range. Short-arc astrometry (e.g. four years) gives almost no information: the signal is absorbed by the orbital elements.${ringFitted() ? " With the Kuiper-belt ring fitted, the candidates here do not remove the ring, so the gains are slightly optimistic." : ""}`)}</p>`;
 }
 function skyTargets() {
   const R = state.view, f = R && finest(R);
@@ -803,7 +846,7 @@ function exportCsv() {
     f.rows.forEach((r, p) => {
       const lo = f.summary.loose[p], e = entryOf(r);
       lines.push([R, f.nside, p, r.lam.toFixed(4), r.beta.toFixed(4), ...r.per.map((x) => csvVal(x.m_up)), csvVal(lo), lo === null ? "excluded" : Number.isFinite(lo) ? (lo / R ** 3).toPrecision(6) : "inf",
-        csvText(state.settings.nodes[e.dom ?? 0]), (e.domShare ?? 0).toFixed(4), (e.ring ?? 0).toFixed(4)].join(","));
+        csvText(state.settings.nodes[e.dom ?? 0]), (e.domShare ?? 0).toFixed(4), ringFitted() ? "" : (e.ring ?? 0).toFixed(4)].join(","));
     });
   }
   download(`gravity_survey_${stamp()}.csv`, new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
@@ -822,7 +865,7 @@ function exportJson() {
       const { loose, ...sum } = v.summary;
       out.radii[R][ns] = { seconds: v.seconds, summary: sum, readout: state.readouts[`${R}_${ns}`] || null,
         m_up_loosest: loose.map((m) => (Number.isFinite(m) ? +m.toPrecision(6) : m === null ? "excluded" : "inf")),
-        deciding_set_index: v.rows.map((r) => entryOf(r).dom ?? 0), blind_cos2: v.rows.map((r) => +(entryOf(r).ring ?? 0).toFixed(4)) };
+        deciding_set_index: v.rows.map((r) => entryOf(r).dom ?? 0), blind_cos2: ringFitted() ? null : v.rows.map((r) => +(entryOf(r).ring ?? 0).toFixed(4)) };
     }
   }
   download(`gravity_survey_${stamp()}.json`, new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
@@ -830,8 +873,8 @@ function exportJson() {
 function exportPng() { $("#map").toBlob((b) => download(`gravity_survey_${state.view}AU_${state.layer}_${stamp()}.png`, b), "image/png"); }
 function exportCurve() {
   const d = state.detail; if (!d) return;
-  const lines = [`# ecl_lon_deg=${d.lam.toFixed(4)} ecl_lat_deg=${d.beta.toFixed(4)} nodes=${state.settings.nodes.join("|")}`, "R_AU,m_up_99,m_up_over_R3,psi_deg,blind_cos2,exact_nodes"];
-  for (const c of d.curve) lines.push([c.R, csvVal(c.excludedAll ? null : c.m_up), Number.isFinite(c.m_up) && !c.excludedAll ? (c.m_up / c.R ** 3).toPrecision(6) : "", c.psi, c.ring.toFixed(4), c.exact].join(","));
+  const lines = [`# ecl_lon_deg=${d.lam.toFixed(4)} ecl_lat_deg=${d.beta.toFixed(4)} nodes=${state.settings.nodes.join("|")}${ringFitted() ? " kuiper_ring=fitted_shared_44AU" : ""}`, "R_AU,m_up_99,m_up_over_R3,psi_deg,blind_cos2,exact_nodes"];
+  for (const c of d.curve) lines.push([c.R, csvVal(c.excludedAll ? null : c.m_up), Number.isFinite(c.m_up) && !c.excludedAll ? (c.m_up / c.R ** 3).toPrecision(6) : "", c.psi, ringFitted() ? "" : c.ring.toFixed(4), c.exact].join(","));
   download(`gravity_survey_curve_${stamp()}.csv`, new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
 }
 function exportEig() {
@@ -873,6 +916,7 @@ async function main() {
   $("#up-sig").addEventListener("change", syncGiven);
   $("#r-add").addEventListener("click", addCustomRadius);
   document.querySelectorAll("input[name=earth]").forEach((r) => r.addEventListener("change", setEarth));
+  document.querySelectorAll("input[name=ring]").forEach((r) => r.addEventListener("change", setRing));
   $("#r-custom").addEventListener("keydown", (ev) => { if (ev.key === "Enter") addCustomRadius(); });
   $("#eig-run").addEventListener("click", runEig);
   $("#sky-run").addEventListener("click", runSky);

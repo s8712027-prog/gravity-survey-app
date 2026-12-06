@@ -1,5 +1,6 @@
 // 背景執行緒：持有一份引擎（節點、基底），替主畫面算天空圖的一塊、點一個方向的細節、翻號空臂、擬合優度、觀測建議。
 import { Survey } from "./engine/survey.js";
+import { RingSurvey } from "./engine/ring.js";
 import { readout } from "./engine/survey.js";
 import { candidateSpec, responses, eigOf } from "./engine/plan.js";
 import { gofGuard } from "./engine/gof.js";
@@ -17,9 +18,10 @@ self.onmessage = async (ev) => {
       self.postMessage({ type: "ready", id: m.id, ms: performance.now() - t0 });
     } else if (m.type === "options") {
       // 物理強化 1a：地球軌道的處理改了就重建整個引擎（內建＋上傳的節點都在 payload.nodes 裡）
+      // 物理強化 1b：古柏帶環一起估 → RingSurvey（Survey 的子類別，環質量全部資料共用一份）；不估 → 原本的 Survey
       const p = sv.payload;
       p.consts = { ...p.consts, EARTH_NUISANCE: !!m.earth };
-      sv = new Survey(p);
+      sv = m.ring ? new RingSurvey(p) : new Survey(p);
       self.postMessage({ type: "options", id: m.id });
     } else if (m.type === "joint") {
       // 物理強化 1a-2：選到兩組以上測距 → 併成一個節點（共用地球參數）；同一份 spec 已經建過就不重建。回傳引擎要用的節點清單

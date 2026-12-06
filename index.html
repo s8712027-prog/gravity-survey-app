@@ -81,6 +81,11 @@
       <label class="radio"><input type="radio" name="earth" value="2"> <span data-en="Shared by the ranging data sets (fitted together)">測距資料共用一份（一起估）</span></label>
       <label class="radio"><input type="radio" name="earth" value="1"> <span data-en="Fitted by each ranging data set on its own (conservative)">每組測距資料各自估（保守）</span></label>
     </div>
+    <div class="field">
+      <div class="label" data-en="Kuiper-belt ring">古柏帶環</div>
+      <label class="radio"><input type="radio" name="ring" value="0" checked> <span data-en="Not fitted (original model)">不估（原模型）</span></label>
+      <label class="radio"><input type="radio" name="ring" value="1"> <span data-en="Fit the ring mass together (one value shared by all data sets)">一起估環質量（全部資料共用一份）</span></label>
+    </div>
     <p class="muted small" data-en="Orbits: circular, prograde; each direction tries three directions of motion (45° north, due east, 45° south) and the map shows the loosest limit.">軌道：圓軌道、順行；每個方向試三個運動方向（偏北 45°、正東、偏南 45°），天空圖取最鬆的上限。</p>
     <button type="button" id="run" class="primary" data-en="Compute">計算</button>
     <div class="progress" aria-hidden="true"><div id="bar"></div></div>
@@ -160,8 +165,8 @@
         <b>有偵測</b>時給擬合最好的方向和可信圓；黃道鏡像、對蹠、其他沒被排除的區域各自一個圓。一個方向要每一組資料都能用同一個質量解釋才算存活（原模型的一致性檢定），所以可信區域比天空圖沒塗灰的範圍小。半徑含一個格距，補格點之間的部分。</li>
       <li data-en="Far away only the combination mass ÷ distance³ is measured: doubling the distance multiplies the limit by about 8.">
         遠處只量得到「質量 ÷ 距離³」這個組合：距離加倍，上限大約變成 8 倍。</li>
-      <li data-en="&lt;b&gt;Blind spot&lt;/b&gt;: where a point mass looks almost the same as a ring of mass in the ecliptic (Kuiper-belt ring). Ephemerides that fit such a ring may already have absorbed the signal there, so the limit only holds if the reference ephemeris did not absorb it.">
-        <b>盲區</b>：點質量的訊號和黃道面上一圈環（古柏帶環）幾乎一樣的方向。擬合過環的星曆可能已經把那裡的訊號吸收掉，上限只在參考星曆沒吸收掉訊號的前提下成立。</li>
+      <li data-en="&lt;b&gt;Blind spot and the Kuiper-belt ring&lt;/b&gt;: where a point mass looks almost the same as a ring of mass in the ecliptic (Kuiper-belt ring). Ephemerides that fit such a ring may already have absorbed the signal there. With the ring &amp;quot;not fitted&amp;quot;, the limit only holds if the reference ephemeris did not absorb it. With &amp;quot;fit the ring mass together&amp;quot;, the mass of one ring at 44 AU is fitted together with the perturber (one value shared by all data sets; other radii between 39 and 48 AU give almost the same shape), so the limit no longer relies on that premise, but it loosens: at 50 AU with Earth's orbit known, the median loosens by about 3.5× for R1, 1.02× for I and 1.15× for J, and directions the ring almost absorbs by 20–40× (a few by more than 200× farther out); with Earth's orbit also shared, by about 1.8× for I and 1.01× for J. The blind-spot layer has no meaning when the ring is fitted.">
+        <b>盲區與古柏帶環</b>：點質量的訊號和黃道面上一圈環（古柏帶環）幾乎一樣的方向。擬合過環的星曆可能已經把那裡的訊號吸收掉。「古柏帶環」選「不估」時，上限只在參考星曆沒吸收掉訊號的前提下成立。選「一起估環質量」時，44 AU 一個環的質量和攝動體一起估（全部資料共用一份；39–48 AU 之間換半徑，形狀幾乎一樣），上限不再靠這個前提，但會變鬆：50 AU、地球軌道視為已知時，中位數 R1 約 3.5 倍、I 約 1.02 倍、J 約 1.15 倍，幾乎被環吸收的方向 20–40 倍（更遠處少數方向超過 200 倍）；地球軌道也共用一份時，I 約 1.8 倍、J 約 1.01 倍。環一起估時「盲區」圖層沒有意義。</li>
       <li data-en="&lt;b&gt;Distance&lt;/b&gt;: any distance from 50 to 1000 AU can be added. Inside 50 AU the hypothesis comes close to Pluto's orbit (30–49 AU), which neither the original model nor the checks cover.">
         <b>距離</b>：50–1000 AU 之間任何距離都可以加。50 AU 以內太靠近冥王星的軌道（30–49 AU），原模型和驗證都沒涵蓋。</li>
       <li data-en="&lt;b&gt;One data set only&lt;/b&gt;: a single data set barely constrains the direction (in a test with one Saturn ranging set the main direction was about 120° off for a 0.05–0.4 Earth-mass perturber and still 28° off at 1 Earth mass; the truth was often in the mirror or the other region, and at 0.2 Earth masses it was in none of the circles). The credible circles were checked on synthetic worlds with four data sets and are not guaranteed with one.">
