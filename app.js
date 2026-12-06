@@ -20,7 +20,7 @@ const $ = (s) => document.querySelector(s);
 
 const state = { payload: null, selected: new Set(), radii: new Set([50, 100, 200, 400]), results: {}, view: null, logQ: null,
   detected: null, readouts: {}, setupMs: null, running: false, settings: null, layer: "limit", probe: null, detail: null,
-  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {} };
+  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: false };
 try { state.lang = localStorage.getItem("gs-lang") || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en"); } catch { /* 私密模式 */ }
 const T = (zh, en) => (state.lang === "en" ? en : zh);
 const psiName = (psi) => ({ "-45": T("偏南 45°", "45° south"), "0": T("正東", "due east"), "45": T("偏北 45°", "45° north") })[String(psi)];
@@ -108,6 +108,25 @@ function syncPresets() {
     b.setAttribute("aria-selected", String([...state.payload.variants[b.dataset.preset]].sort().join("|") === cur));
   });
 }
+// 物理強化 1a：地球軌道視為已知，或每組測距資料各自估（背景執行緒重建引擎）
+async function setEarth() {
+  const v = $("input[name=earth]:checked").value === "1";
+  if (v === state.earth) return;
+  if (state.running) {
+    $(`input[name=earth][value="${state.earth ? 1 : 0}"]`).checked = true;
+    setStatus("正在計算，算完再切換地球軌道。", "Computing: switch Earth's orbit after it finishes.", "err");
+    return;
+  }
+  state.earth = v;
+  document.querySelectorAll("input[name=earth]").forEach((r) => (r.disabled = true));
+  try {
+    await Promise.all(workers.map((w) => call(w, { type: "options", earth: v })));
+    setStatus(v ? "地球軌道改成每組測距資料各自估（保守）。按「計算」。" : "地球軌道改回視為已知。按「計算」。",
+      v ? "Earth's orbit is now fitted by each ranging set (conservative). Press Compute." : "Earth's orbit is known again. Press Compute.");
+  } finally {
+    document.querySelectorAll("input[name=earth]").forEach((r) => (r.disabled = false));
+  }
+}
 function markStale() {
   if (Object.keys(state.results).length) setStatus("資料改了：按「計算」重算。", "Data changed: press Compute to recompute.");
 }
@@ -127,7 +146,7 @@ async function run() {
   state.running = true; $("#run").disabled = true;
   state.results = {}; state.readouts = {}; state.view = null; state.probe = null; state.detail = null; state.flip = null; state.eig = null; state.sky = null; state.gof = {};
   $("#card-detail").hidden = true;
-  state.settings = { nodes: ids, radii, nsides, psis: PSIS, workers: NW };
+  state.settings = { nodes: ids, radii, nsides, psis: PSIS, workers: NW, earth_orbit: state.earth ? "fitted_per_ranging_set" : "known" };
   try {
     setStatus("準備資料（每個背景執行緒各建一份）…", "Preparing data (one copy per background thread)…"); setBar(0);
     const t0 = performance.now();
@@ -163,8 +182,8 @@ async function run() {
     }
     setBar(1);
     const tt = Object.values(state.results).flatMap((x) => Object.entries(x).map(([ns, v]) => `${v.summary.R} AU×${npix(+ns)}：${v.seconds.toFixed(1)} s`));
-    setStatus(`完成（${NW} 個背景執行緒；準備 ${(state.setupMs.select / 1000).toFixed(1)} s；${tt.join("、")}）。`,
-      `Done (${NW} background threads; setup ${(state.setupMs.select / 1000).toFixed(1)} s; ${tt.join(", ")}).`);
+    setStatus(`完成（地球軌道：${state.earth ? "每組測距資料各自估" : "視為已知"}；${NW} 個背景執行緒；準備 ${(state.setupMs.select / 1000).toFixed(1)} s；${tt.join("、")}）。`,
+      `Done (Earth's orbit: ${state.earth ? "fitted by each ranging set" : "known"}; ${NW} background threads; setup ${(state.setupMs.select / 1000).toFixed(1)} s; ${tt.join(", ")}).`);
     ["#exp-csv", "#exp-json", "#exp-png", "#eig-run", "#sky-run"].forEach((s) => ($(s).disabled = false));
     runFlip();
   } catch (e) {
@@ -841,6 +860,7 @@ async function main() {
   $("#up-build").addEventListener("click", buildUpload);
   $("#up-sig").addEventListener("change", syncGiven);
   $("#r-add").addEventListener("click", addCustomRadius);
+  document.querySelectorAll("input[name=earth]").forEach((r) => r.addEventListener("change", setEarth));
   $("#r-custom").addEventListener("keydown", (ev) => { if (ev.key === "Enter") addCustomRadius(); });
   $("#eig-run").addEventListener("click", runEig);
   $("#sky-run").addEventListener("click", runSky);

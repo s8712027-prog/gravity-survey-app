@@ -27,7 +27,7 @@
    - **J**：土星（JPL）＋冥王星＋火星
 
    也可以上傳自己的殘差表（見下方格式）。
-2. **範圍**：選距離（50、100、200、400、800 AU，或自訂 50–1000 AU），再選天球格（768 個方向，或先 768 再細算 3,072 個方向）。
+2. **範圍**：選距離（50、100、200、400、800 AU，或自訂 50–1000 AU），再選天球格（768 個方向，或先 768 再細算 3,072 個方向），以及地球軌道要「視為已知」還是「每組測距資料各自估」（見「限制」）。
 3. **計算**：畫出天空圖，可以切換「99% 質量上限」「決定的資料組」「盲區（環）」三種圖層。
 4. **點天空圖**：看那個方向的上限隨距離變化，以及哪一組資料決定了上限。
 5. **讀出**：看有沒有偵測、方向、可信圓，以及這個結論的可信度標示。
@@ -74,7 +74,8 @@ year,res_m
 
 - **只有一組資料時，方向幾乎定不出來。** 只用一組土星測距的測試裡，主方向可偏約 120°；App 會標示。
 - **盲區**：有些方向上，點質量的訊號和古柏帶的一圈環幾乎一樣，目前分不開。
-- **上限可能偏緊。** 目前只扣掉目標天體自己的軌道不確定；地球軌道的不確定和古柏帶環沒有一起估，所以上限可能比實際嚴。這是下一版要補的。
+- **地球軌道的假設影響很大。** 測距量的是地球到目標天體的距離。預設「視為已知」假設地球軌道已由別的資料定好；選「每組測距資料各自估」時，每組資料自己重新擬合地球軌道，上限會鬆很多（內建三個組合在 50–200 AU：中位數 2.2–4.3 倍，個別方向到約 40 倍）。真實情況在兩者之間；下一步是讓測距資料共用一份地球軌道。
+- **古柏帶環還沒有和訊號一起估**，所以上限可能比實際嚴；這也在改進清單上。
 - 只算圓軌道、順行；50 AU 以內太靠近冥王星的軌道，不支援。
 - 測過的裝置：舊 Android 10 平板與桌機瀏覽器。iOS 與新手機還沒測。
 - 這是推論工具：它說明資料能排除什麼、指向哪裡，本身不是發現的宣稱。
@@ -91,7 +92,7 @@ year,res_m
 
 ## 版本與回報
 
-- 目前版本 0.2.2。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
+- 目前版本 0.2.3。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
 - 這個倉庫就是網站本身，全是靜態檔，不需要伺服器。
 - 問題、建議或想拿它測什麼，歡迎開 Issue。
 
@@ -116,7 +117,7 @@ Everything is computed on your device; uploaded tables never leave it.
 ### How to use
 
 1. **Data**: tick built-in observations, or use a preset — **R1** Saturn (INPOP) + Pluto; **I** R1 + Mars; **J** Saturn (JPL) + Pluto + Mars. Or upload your own residual table.
-2. **Range**: 50, 100, 200, 400, 800 AU or any distance from 50 to 1000 AU; 768 or 3,072 sky directions.
+2. **Range**: 50, 100, 200, 400, 800 AU or any distance from 50 to 1000 AU; 768 or 3,072 sky directions; Earth's orbit either known or fitted by each ranging set (see Limitations).
 3. **Compute**: sky map with three layers (99% mass limit, deciding data set, blind spot).
 4. **Tap the map**: the limit versus distance in that direction and which data set decides it.
 5. **Readout and export**: detection status, direction, credible circles and trust labels; CSV, JSON (with code and data hashes, so results can be recomputed) and PNG.
@@ -137,7 +138,8 @@ The built-in computation was compared item by item with the original research mo
 
 - One data set alone barely constrains the direction (about 120° off in a single-Saturn test); the App flags this.
 - In some directions a point mass looks almost the same as a Kuiper-belt ring.
-- Limits may be too tight: only the target body's own orbit uncertainty is removed; Earth's orbit and a Kuiper-belt ring are not yet fitted together with the signal. This is the next planned improvement.
+- The Earth-orbit assumption matters a lot. Ranging measures the Earth–target distance. The default treats Earth's orbit as known from other data; with "fitted by each ranging set" every ranging set re-fits Earth's orbit on its own and the limits loosen considerably (built-in presets at 50–200 AU: 2.2–4.3 times in the median, up to about 40 times in some directions). The truth lies in between; the next step lets the ranging sets share one Earth orbit.
+- A Kuiper-belt ring is not yet fitted together with the signal, so limits may be too tight; this is also planned.
 - Circular prograde orbits only; nothing inside 50 AU.
 - Tested on an old Android 10 tablet and desktop browsers; not yet on iOS or new phones.
 - It is an inference tool: it shows what the data exclude and where they point, not a discovery claim.
@@ -148,4 +150,4 @@ Full citations are in the Chinese section above and in the App's last section. P
 
 ### Version and feedback
 
-Version 0.2.2; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.
+Version 0.2.3; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.

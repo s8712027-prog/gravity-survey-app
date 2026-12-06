@@ -14,6 +14,12 @@ self.onmessage = async (ev) => {
       const payload = await (await fetch(m.dataUrl)).json();
       sv = new Survey(payload);
       self.postMessage({ type: "ready", id: m.id, ms: performance.now() - t0 });
+    } else if (m.type === "options") {
+      // 物理強化 1a：地球軌道的處理改了就重建整個引擎（內建＋上傳的節點都在 payload.nodes 裡）
+      const p = sv.payload;
+      p.consts = { ...p.consts, EARTH_NUISANCE: !!m.earth };
+      sv = new Survey(p);
+      self.postMessage({ type: "options", id: m.id });
     } else if (m.type === "addNode") {
       const r = sv.addNode(m.spec);
       // r 自己有 id（節點名稱），要放在前面，不然會蓋掉請求編號、主畫面永遠等不到回覆（第 2 段的錯，段 2 補時在瀏覽器裡抓到）

@@ -75,6 +75,11 @@
       <label class="radio"><input type="radio" name="res" value="8" checked> <span data-en="768 directions (fast)">768 個方向（快）</span></label>
       <label class="radio"><input type="radio" name="res" value="16"> <span data-en="768 first, then 3,072 directions">先 768、再細算 3,072 個方向</span></label>
     </div>
+    <div class="field">
+      <div class="label" data-en="Earth's orbit">地球軌道</div>
+      <label class="radio"><input type="radio" name="earth" value="0" checked> <span data-en="Known (original model)">視為已知（原模型）</span></label>
+      <label class="radio"><input type="radio" name="earth" value="1"> <span data-en="Fitted by each ranging data set on its own (conservative)">每組測距資料各自估（保守）</span></label>
+    </div>
     <p class="muted small" data-en="Orbits: circular, prograde; each direction tries three directions of motion (45° north, due east, 45° south) and the map shows the loosest limit.">軌道：圓軌道、順行；每個方向試三個運動方向（偏北 45°、正東、偏南 45°），天空圖取最鬆的上限。</p>
     <button type="button" id="run" class="primary" data-en="Compute">計算</button>
     <div class="progress" aria-hidden="true"><div id="bar"></div></div>
@@ -162,6 +167,8 @@
         <b>只有一組資料</b>：一組資料對方向的約束很弱（只用一組土星測距的測試：攝動體 0.05–0.4 地球質量時主方向偏約 120°，1 地球質量也偏 28°；真值常落在鏡像或另一區，0.2 地球質量那次不在任何一個圓裡）。可信圓是在四組資料的合成世界上驗證的，一組資料時不保證圈得到。</li>
       <li data-en="&lt;b&gt;Your own error column&lt;/b&gt;: errors that miss the systematics also produce a &amp;quot;detection&amp;quot;. The sign-flip arm cannot tell that apart from a real signal; the goodness of fit after removing the best-fitting of the listed candidate perturbers can (χ² ÷ degrees of freedom should be near 1).">
         <b>照自己的誤差欄</b>：漏了系統差的誤差欄也會「偵測到」。翻號空臂分不開這和真的訊號；扣掉讀出列出的候選方向中最能解釋的攝動體之後，擬合優度分得開（χ² ÷ 自由度應該接近 1）。</li>
+      <li data-en="&lt;b&gt;Earth's orbit&lt;/b&gt;: ranging measures the Earth–target distance, so the body pulls on both. &amp;quot;Known&amp;quot; (the original model) assumes Earth's orbit is fixed by other data. &amp;quot;Fitted by each ranging set&amp;quot; lets each ranging data set re-fit Earth's orbit on its own (three effective parameters; the other three are a rotation of the whole solar system that does not change distances). Much of the ranging sensitivity is a yearly pattern that a re-fitted Earth orbit can absorb, so the limits loosen: for the three built-in presets at 50–200 AU, about 2.2–4.3 times in the median and up to about 40 times in some directions (a few directions get slightly tighter, because the data side changes too). The truth lies in between, because real ephemerides fit Earth's orbit to all data together.">
+        <b>地球軌道</b>：測距量的是地球到目標天體的距離，攝動體兩邊都會拉。「視為已知」（原模型）假設地球軌道已由別的資料定好；「每組測距資料各自估」讓每組測距資料自己重新擬合地球軌道（3 個有效參數；另外 3 個是整個太陽系一起轉，不改變距離）。測距的靈敏度很多在一年週期的結構上，重新擬合的地球軌道吃得掉，所以上限變鬆：內建三個組合在 50–200 AU，中位數約 2.2–4.3 倍，個別方向到約 40 倍（少數方向反而略緊，因為資料那一側也跟著變）。真實情況在兩者之間，因為真實星曆是用全部資料一起擬合地球軌道。</li>
       <li data-en="Built-in data are published observations (full citations under Data sources below); residual tables were computed on a desktop and ship with the App.">
         內建資料是已發表的觀測（完整出處見下方「資料來源與引用」）；殘差表在電腦上先算好、隨 App 附上。</li>
     </ul>
