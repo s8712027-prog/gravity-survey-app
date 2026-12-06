@@ -3,6 +3,7 @@ import { Survey } from "./engine/survey.js";
 import { readout } from "./engine/survey.js";
 import { candidateSpec, responses, eigOf } from "./engine/plan.js";
 import { gofGuard } from "./engine/gof.js";
+import { jointOf } from "./engine/nodes.js";
 
 let sv = null;
 
@@ -20,6 +21,15 @@ self.onmessage = async (ev) => {
       p.consts = { ...p.consts, EARTH_NUISANCE: !!m.earth };
       sv = new Survey(p);
       self.postMessage({ type: "options", id: m.id });
+    } else if (m.type === "joint") {
+      // 物理強化 1a-2：選到兩組以上測距 → 併成一個節點（共用地球參數）；同一份 spec 已經建過就不重建。回傳引擎要用的節點清單
+      const J = jointOf(sv.payload.nodes, m.ids);
+      if (J) {
+        const old = sv.payload.nodes[J.id];
+        const same = old && sv.nodes[J.id] && old.parts.length === J.spec.parts.length && old.parts.every((q, i) => q === J.spec.parts[i]);
+        if (!same) sv.addNode(J.spec);
+      }
+      self.postMessage({ type: "joint", id: m.id, ids: J ? J.ids : m.ids });
     } else if (m.type === "addNode") {
       const r = sv.addNode(m.spec);
       // r 自己有 id（節點名稱），要放在前面，不然會蓋掉請求編號、主畫面永遠等不到回覆（第 2 段的錯，段 2 補時在瀏覽器裡抓到）

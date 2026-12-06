@@ -16,15 +16,21 @@ const RAMP = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", 
 const CAT = { light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };
 const FLIP_SEEDS = Array.from({ length: 40 }, (_, i) => 301 + i);
+const EARTH_MODES = { known: ["視為已知", "known"], shared: ["測距資料共用一份", "shared by the ranging sets"], each: ["每組測距資料各自估", "fitted by each ranging set"] };
+const EARTH_SETTING = { known: "known", shared: "shared_by_ranging_sets", each: "fitted_per_ranging_set" };
+const EARTH_RADIO = { "0": "known", "2": "shared", "1": "each" };
 const $ = (s) => document.querySelector(s);
 
 const state = { payload: null, selected: new Set(), radii: new Set([50, 100, 200, 400]), results: {}, view: null, logQ: null,
   detected: null, readouts: {}, setupMs: null, running: false, settings: null, layer: "limit", probe: null, detail: null,
-  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: false };
+  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: "known" };
 try { state.lang = localStorage.getItem("gs-lang") || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en"); } catch { /* 私密模式 */ }
 const T = (zh, en) => (state.lang === "en" ? en : zh);
 const psiName = (psi) => ({ "-45": T("偏南 45°", "45° south"), "0": T("正東", "due east"), "45": T("偏北 45°", "45° north") })[String(psi)];
-const labelOf = (id) => { const nd = state.payload.nodes[id]; return (nd && (nd.label[state.lang] || nd.label.zh)) || id; };
+const labelOf = (id) => {
+  if (id.startsWith("joint:")) return T("共用地球：", "Shared Earth: ") + id.slice(6).split("+").map(labelOf).join(T("＋", " + "));   // 1a-2 的合併節點
+  const nd = state.payload.nodes[id]; return (nd && (nd.label[state.lang] || nd.label.zh)) || id;
+};
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // ── 執行緒池 ──
@@ -108,21 +114,24 @@ function syncPresets() {
     b.setAttribute("aria-selected", String([...state.payload.variants[b.dataset.preset]].sort().join("|") === cur));
   });
 }
-// 物理強化 1a：地球軌道視為已知，或每組測距資料各自估（背景執行緒重建引擎）
+// 物理強化 1a／1a-2：地球軌道視為已知、測距資料共用一份、或每組各自估。
+//   引擎只分「有沒有地球欄」（共用與各自估都有；背景執行緒重建引擎）；共用時，計算前再把選到的測距資料併成一個節點。
 async function setEarth() {
-  const v = $("input[name=earth]:checked").value === "1";
+  const v = EARTH_RADIO[$("input[name=earth]:checked").value];
   if (v === state.earth) return;
   if (state.running) {
-    $(`input[name=earth][value="${state.earth ? 1 : 0}"]`).checked = true;
+    const back = Object.keys(EARTH_RADIO).find((k) => EARTH_RADIO[k] === state.earth);
+    $(`input[name=earth][value="${back}"]`).checked = true;
     setStatus("正在計算，算完再切換地球軌道。", "Computing: switch Earth's orbit after it finishes.", "err");
     return;
   }
+  const rebuild = (v === "known") !== (state.earth === "known");
   state.earth = v;
   document.querySelectorAll("input[name=earth]").forEach((r) => (r.disabled = true));
   try {
-    await Promise.all(workers.map((w) => call(w, { type: "options", earth: v })));
-    setStatus(v ? "地球軌道改成每組測距資料各自估（保守）。按「計算」。" : "地球軌道改回視為已知。按「計算」。",
-      v ? "Earth's orbit is now fitted by each ranging set (conservative). Press Compute." : "Earth's orbit is known again. Press Compute.");
+    if (rebuild) await Promise.all(workers.map((w) => call(w, { type: "options", earth: v !== "known" })));
+    const [zh, en] = EARTH_MODES[v];
+    setStatus(`地球軌道改成「${zh}」。按「計算」。`, `Earth's orbit: ${en}. Press Compute.`);
   } finally {
     document.querySelectorAll("input[name=earth]").forEach((r) => (r.disabled = false));
   }
@@ -146,11 +155,13 @@ async function run() {
   state.running = true; $("#run").disabled = true;
   state.results = {}; state.readouts = {}; state.view = null; state.probe = null; state.detail = null; state.flip = null; state.eig = null; state.sky = null; state.gof = {};
   $("#card-detail").hidden = true;
-  state.settings = { nodes: ids, radii, nsides, psis: PSIS, workers: NW, earth_orbit: state.earth ? "fitted_per_ranging_set" : "known" };
+  state.settings = { nodes: ids, data_sets: ids, radii, nsides, psis: PSIS, workers: NW, earth_orbit: EARTH_SETTING[state.earth] };
   try {
     setStatus("準備資料（每個背景執行緒各建一份）…", "Preparing data (one copy per background thread)…"); setBar(0);
     const t0 = performance.now();
-    const sel = await Promise.all(workers.map((w) => call(w, { type: "select", ids })));
+    // 1a-2：共用地球時，兩組以上的測距資料併成一個節點；引擎、決定的資料組、匯出都用併好的清單（settings.nodes），原本的選擇留在 data_sets
+    if (state.earth === "shared") state.settings.nodes = (await Promise.all(workers.map((w) => call(w, { type: "joint", ids }))))[0].ids;
+    const sel = await Promise.all(workers.map((w) => call(w, { type: "select", ids: state.settings.nodes })));
     state.setupMs = { select: performance.now() - t0, perWorker: sel.map((s) => s.ms) };
     state.logQ = sel[0].logQ; state.detected = sel[0].detected; state.lim = sel[0].lim;
     const total = radii.length * nsides.reduce((s, n) => s + npix(n), 0);
@@ -182,8 +193,8 @@ async function run() {
     }
     setBar(1);
     const tt = Object.values(state.results).flatMap((x) => Object.entries(x).map(([ns, v]) => `${v.summary.R} AU×${npix(+ns)}：${v.seconds.toFixed(1)} s`));
-    setStatus(`完成（地球軌道：${state.earth ? "每組測距資料各自估" : "視為已知"}；${NW} 個背景執行緒；準備 ${(state.setupMs.select / 1000).toFixed(1)} s；${tt.join("、")}）。`,
-      `Done (Earth's orbit: ${state.earth ? "fitted by each ranging set" : "known"}; ${NW} background threads; setup ${(state.setupMs.select / 1000).toFixed(1)} s; ${tt.join(", ")}).`);
+    setStatus(`完成（地球軌道：${EARTH_MODES[state.earth][0]}；${NW} 個背景執行緒；準備 ${(state.setupMs.select / 1000).toFixed(1)} s；${tt.join("、")}）。`,
+      `Done (Earth's orbit: ${EARTH_MODES[state.earth][1]}; ${NW} background threads; setup ${(state.setupMs.select / 1000).toFixed(1)} s; ${tt.join(", ")}).`);
     ["#exp-csv", "#exp-json", "#exp-png", "#eig-run", "#sky-run"].forEach((s) => ($(s).disabled = false));
     runFlip();
   } catch (e) {
@@ -431,7 +442,8 @@ function drawCurve(curve) {
 }
 
 // ── 擬合優度（照自己誤差欄的上傳節點）：只扣干擾參數；有偵測時再扣讀出列出的候選方向（取最能解釋的那個）──
-const givenIds = () => (state.settings ? state.settings.nodes.filter((id) => state.uploads[id] && state.uploads[id].report.errors === "given") : []);
+// 1a-2：併進合併節點的上傳資料，擬合優度用它自己的節點算（自己估地球軌道）
+const givenIds = () => (state.settings ? state.settings.data_sets.filter((id) => state.uploads[id] && state.uploads[id].report.errors === "given") : []);
 async function ensureGof(R, f, ro) {
   const ids = givenIds(), key = `${R}_${f.nside}`;
   if (!ids.length || state.gof[key]) return false;
@@ -498,7 +510,7 @@ async function renderReadout() {
         <p class="muted small">The credible region requires every data set to be explained by one common mass (the original model's consistency test), so it is smaller than the area left uncoloured on the map; the radius includes one grid spacing (${ro.spacing.toFixed(1)}°) to cover the gaps between grid points. ${s.nExcluded} / ${s.n} directions have every mass excluded (grey on the map).</p>`) +
       `<p class="muted small">${q}${T("。", ".")}</p>`;
   }
-  if (ro.detected && state.settings.nodes.length === 1) {
+  if (ro.detected && state.settings.data_sets.length === 1) {
     el.innerHTML += `<p class="warn small">${T("只選了一組資料：一組資料對方向的約束很弱，主方向可能偏很多（只用一組土星測距的測試：攝動體 0.05–0.4 地球質量時主方向偏了約 120°，1 地球質量也偏 28°；真值常落在鏡像或另一區，0.2 地球質量那次不在任何一個圓裡）。鏡像、對蹠和另一區都要一起看；可信圓是在四組資料的合成世界上驗證的，一組資料時不保證圈得到。",
       "Only one data set is selected: it barely constrains the direction, so the main direction can be far off (in a test with one Saturn ranging set the main direction was about 120° off for a 0.05–0.4 Earth-mass perturber and still 28° off at 1 Earth mass; the truth was often in the mirror or the other region, and at 0.2 Earth masses it was in none of the circles). Look at the mirror, the antipode and any other region too; the credible circles were checked on synthetic worlds with four data sets and are not guaranteed with one.")}</p>`;
   }
@@ -527,7 +539,7 @@ function renderTrust() {
       `<b>Trust: sign-flip null arm</b> (post-fit residuals randomly ±1 per bin, ${fl.n} runs): false detections <b>${fl.falseDetections} / ${fl.n}</b> (standard ≤ 2)${ok ? "" : ": <span class=\"err\">exceeded — noise structure may be read as signal; read results with care</span>"}; flipped log Q max ${fl.logQ_max.toFixed(2)}, median ${fl.logQ_median.toFixed(2)}; real data ${fl.logQ_real.toFixed(2)}, above ${fl.rank} / ${fl.n} flips.`));
     lines.push(T("翻號會打掉殘差的短程相關，測不到相關造成的假偵測（原模型 R2 另有 AR(1) 空臂）。", "Flipping removes short-range correlation, so it cannot catch false detections caused by it (the original model's R2 adds an AR(1) null arm)."));
   }
-  for (const id of state.settings.nodes) {
+  for (const id of state.settings.data_sets) {
     const u = state.uploads[id];
     if (!u) continue;
     lines.push(uploadTrustLine(id, u, true));

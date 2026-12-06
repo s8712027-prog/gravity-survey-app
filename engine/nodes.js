@@ -18,6 +18,11 @@
 //   各實作吃掉的訊號都不同。所以只放和旋轉方向正交的 3 欄（Φ_地球 ξ_j ≈ e_j × r_地球 解出旋轉方向 ξ，取它的正交補）；
 //   旋轉欄本來就在目標 6 欄的空間裡，欄空間和 6 欄版相同（精確算術下），模型不變。
 //   每個節點各自一份地球參數（比共用一份保守）。天文定位不變。開關沒開時，程式走的路和原本逐位元相同。
+// 物理強化 1a-2：spec.kind＝"joint"（spec.parts＝各組測距節點的 spec）時建合併節點 JointNode：好幾組測距資料共用一份地球參數。
+//   欄＝各組自己的設計欄分塊放＋最後 3 欄共用地球參數（最早開始那一組弧段起點的地球狀態，去掉旋轉方向，同 1a）；
+//   其他組的地球欄乘上「共同起點 → 這一組起點」的地球狀態轉移矩陣 T。列＝各組虛擬列先放（照組的順序），
+//   資料列照年份排序（同年份照組的順序、再照組內的列）。訊號＝各組 u·(δ_目標 − δ_地球)，δ_地球 不先扣。
+//   對引擎（survey.js）來說它就是一個測距節點；基底用合併後的弧段端點、各組細格接起來。獨立參考：tools/export_reference_earth_shared.py。
 // binWeights：第 e 格、格寬 step、動差 mom → 模板點（格的位移）與權重；值＝Σ 權重 × f(e＋位移)。
 // maxDeg 只給比較工具用（tools/check_bin_time.mjs 重算 2 次插值的版本）；節點一律用 4。
 export function binWeights(e, nEp, step, mom, maxDeg = 4) {
@@ -52,7 +57,9 @@ import { residualProjector, solve } from "./linalg.js";
 import { InnovationOperator } from "./filter.js";
 
 export class ObsNode {
-  constructor(spec, consts) {
+  // part＝真：合併節點的一組（不加地球欄、不建新息運算子；訊號的 δ_地球 不先扣）
+  constructor(spec, consts, part = false) {
+    if (spec.kind === "joint") return new JointNode(spec, consts);
     this.id = spec.id; this.kind = spec.kind; this.body = spec.body; this.label = spec.label;
     this.nPseudo = spec.n_pseudo;
     this.consts = consts;
@@ -75,6 +82,7 @@ export class ObsNode {
         for (let c = 0; c < Math.min(6, this.p); c++) this.A[r * this.p + c] += this._shift((k) => A0[k * this.p + c], r);
     }
     this._geometry();
+    if (part) { this.earthRaw = true; return; }
     this.earthCols = !!(consts && consts.EARTH_NUISANCE) && this.kind === "ranging";
     if (this.earthCols) this._addEarthColumns();
     this._dataSide();
@@ -82,21 +90,32 @@ export class ObsNode {
 
   // 1a：設計後面接地球的 3 個有效參數欄（只有測距；每格一列）
   _addEarthColumns() {
-    if (this.rpe !== 1) throw new Error("測距節點每格應該只有一列");
-    const n = this.nEp, K = earthNonRotation(this.Ae, this.refE, n), p0 = this.p, p = p0 + 3, A = new Float64Array(this.nRows * p);
+    const K = earthNonRotation(this.Ae, this.refE, this.nEp), p0 = this.p, p = p0 + 3, A = new Float64Array(this.nRows * p);
     this.earthK = K;
-    for (let r = 0; r < this.nRows; r++) A.set(this.A.subarray(r * p0, r * p0 + p0), r * p);
+    const E = this.earthColumns(K);
+    for (let r = 0; r < this.nRows; r++) {
+      A.set(this.A.subarray(r * p0, r * p0 + p0), r * p);
+      for (let j = 0; j < 3; j++) A[r * p + p0 + j] = E[3 * r + j];
+    }
+    this.A = A; this.p = p;
+  }
+
+  // 地球參數 M（6×3，列優先：地球在這一組弧段起點的狀態 ＝ M·參數）對應的 3 欄 [nRows × 3]：
+  //   資料列 −u·Φ_地球·M（有格內時間修正時照同樣修正），虛擬列 0。1a 的 M＝K；1a-2 的 M＝T·K。
+  earthColumns(M) {
+    if (this.rpe !== 1) throw new Error("測距節點每格應該只有一列");
+    const n = this.nEp, E = new Float64Array(this.nRows * 3);
     for (let i = 0; i < n; i++) for (let c = 0; c < 6; c++) {
       let s = 0;
       for (let k = 0; k < 3; k++) s -= this.u[3 * i + k] * this.Ae[18 * i + 6 * k + c];
-      for (let j = 0; j < 3; j++) A[(this.nPseudo + i) * p + p0 + j] += s * K[3 * c + j];
+      for (let j = 0; j < 3; j++) E[(this.nPseudo + i) * 3 + j] += s * M[3 * c + j];
     }
     if (this.mom) {
-      const A0 = Float64Array.from(A);
+      const E0 = Float64Array.from(E);
       for (let r = this.nPseudo; r < this.nRows; r++) if (this._moved(r))
-        for (let c = p0; c < p; c++) A[r * p + c] += this._shift((k) => A0[k * p + c], r);
+        for (let j = 0; j < 3; j++) E[r * 3 + j] += this._shift((k) => E0[k * 3 + j], r);
     }
-    this.A = A; this.p = p;
+    return E;
   }
 
   _moved(r) { const m = this.mom[r]; return !!m && m.some((v) => v !== 0); }
@@ -176,7 +195,7 @@ export class ObsNode {
   signalFromDelta(dT, dE0) {
     const n = this.nEp, out = new Float64Array(this.nRows);
     if (this.kind === "ranging") {
-      const dE = this.earthCols ? dE0 : this.projE(dE0);
+      const dE = this.earthCols || this.earthRaw ? dE0 : this.projE(dE0);
       for (let i = 0; i < n; i++) {
         let s = 0;
         for (let k = 0; k < 3; k++) s += this.u[3 * i + k] * (dT[3 * i + k] - dE[3 * i + k]);
@@ -214,6 +233,107 @@ export class ObsNode {
   }
 
   stats(fleet) { return this.statsOfSignal(this.signal(fleet)); }
+}
+
+// 1a-2：好幾組測距資料共用一份地球參數的合併節點（見檔頭）
+export class JointNode {
+  constructor(spec, consts) {
+    this.id = spec.id; this.kind = "ranging"; this.joint = true; this.body = null; this.label = spec.label;
+    this.consts = consts;
+    const pc = { ...consts, EARTH_NUISANCE: false };
+    this.parts = spec.parts.map((ps) => {
+      if (ps.kind !== "ranging") throw new Error("合併節點只收測距資料");
+      return new ObsNode(ps, pc, true);
+    });
+    this.partIds = this.parts.map((q) => q.id);
+    const parts = this.parts, np = parts.length;
+    let ib = 0;                                                     // 最早開始的一組（同時開始取前面的）
+    for (let i = 1; i < np; i++) if (parts[i].t[0] < parts[ib].t[0]) ib = i;
+    this.baseIndex = ib;
+    const base = parts[ib], K = earthNonRotation(base.Ae, base.refE, base.nEp);
+    this.earthK = K;
+    const off = [0];
+    for (const q of parts) off.push(off[off.length - 1] + q.p);
+    const P = off[np] + 3;
+    const Ecols = parts.map((q) => {
+      const T = earthTransition(base.t[0], q.t[0]), M = new Float64Array(18);
+      for (let a = 0; a < 6; a++) for (let j = 0; j < 3; j++) { let s = 0; for (let c = 0; c < 6; c++) s += T[6 * a + c] * K[3 * c + j]; M[3 * a + j] = s; }
+      return q.earthColumns(M);
+    });
+    // 列的順序：虛擬列 (0, 組, 列)，資料列 (1, 年份, 組, 列)
+    const keys = [];
+    parts.forEach((q, i) => { for (let r = 0; r < q.nRows; r++) keys.push([i, r]); });
+    const cmp = ([i1, r1], [i2, r2]) => {
+      const g1 = r1 < parts[i1].nPseudo ? 0 : 1, g2 = r2 < parts[i2].nPseudo ? 0 : 1;
+      if (g1 !== g2) return g1 - g2;
+      if (g1 === 1) { const y1 = parts[i1].years[r1], y2 = parts[i2].years[r2]; if (y1 !== y2) return y1 < y2 ? -1 : 1; }
+      return i1 !== i2 ? i1 - i2 : r1 - r2;
+    };
+    keys.sort(cmp);
+    const n = keys.length;
+    this.nRows = n; this.p = P;
+    this.nPseudo = parts.reduce((s, q) => s + q.nPseudo, 0);
+    this.A = new Float64Array(n * P); this.sigma = new Float64Array(n); this.y = new Float64Array(n);
+    this.hasData = new Uint8Array(n); this.years = new Float64Array(n);
+    this.rowOf = parts.map((q) => new Int32Array(q.nRows));        // 每組第 r 列在合併後的位置
+    this.order = keys;
+    keys.forEach(([i, r], q) => {
+      const pt = parts[i];
+      this.rowOf[i][r] = q;
+      this.A.set(pt.A.subarray(r * pt.p, r * pt.p + pt.p), q * P + off[i]);
+      for (let j = 0; j < 3; j++) this.A[q * P + off[np] + j] = Ecols[i][3 * r + j];
+      this.sigma[q] = pt.sigma[r]; this.y[q] = pt.y[r]; this.hasData[q] = pt.hasData[r]; this.years[q] = pt.years[r];
+    });
+    // 基底用：弧段端點、各組細格接起來（基底只讀 K、ref、fine）
+    const t0 = Math.min(...parts.map((q) => q.t[0])), t1 = Math.max(...parts.map((q) => q.t[q.t.length - 1]));
+    this.t = Float64Array.of(t0, t1);
+    const cat = (key) => {
+      const Ks = parts.map((q) => q[key].K), tot = Ks.reduce((s, v) => s + v, 0);
+      const ref = new Float64Array(tot * 6), fine = new Float64Array(tot);
+      let o = 0;
+      parts.forEach((q) => { ref.set(q[key].ref.subarray(0, q[key].K * 6), o * 6); fine.set(q[key].fine, o); o += q[key].K; });
+      return { K: tot, ref, fine, offs: Ks.reduce((a, v) => [...a, a[a.length - 1] + v], [0]) };
+    };
+    this.stmT = cat("stmT"); this.stmE = cat("stmE");
+    this.rmax = Math.max(...parts.map((q) => q.rmax));
+    this._dataSide();
+  }
+
+  _scatter(sigs) {
+    const out = new Float64Array(this.nRows);
+    sigs.forEach((S, i) => { const m = this.rowOf[i]; for (let r = 0; r < S.length; r++) out[m[r]] = S[r]; });
+    return out;
+  }
+
+  signalFromAcc(accT, accE) {
+    const oT = this.stmT.offs, oE = this.stmE.offs;
+    return this._scatter(this.parts.map((q, i) =>
+      q.signalFromAcc(accT.subarray(3 * oT[i], 3 * oT[i + 1]), accE.subarray(3 * oE[i], 3 * oE[i + 1]))));
+  }
+
+  signal(fleet) { return this._scatter(this.parts.map((q) => q.signal(fleet))); }
+}
+JointNode.prototype._dataSide = ObsNode.prototype._dataSide;
+JointNode.prototype.statsOfSignal = ObsNode.prototype.statsOfSignal;
+JointNode.prototype.stats = ObsNode.prototype.stats;
+
+// 1a-2：選到的資料裡有兩組以上測距 → 合併節點的 spec 與引擎要用的節點清單（測距組照 nodesSpec 的順序，和點選順序無關）。
+//   nodesSpec＝payload.nodes（內建＋上傳）；回傳 null＝不用合併（共用等於各自估）。
+export function jointOf(nodesSpec, ids) {
+  const rng = Object.keys(nodesSpec).filter((id) => ids.includes(id) && nodesSpec[id].kind === "ranging");
+  if (rng.length < 2) return null;
+  const id = `joint:${rng.join("+")}`;
+  const lab = (lang, sep) => rng.map((k) => (nodesSpec[k].label && (nodesSpec[k].label[lang] || nodesSpec[k].label.zh)) || k).join(sep);
+  return { id, partIds: rng, ids: [id, ...ids.filter((k) => !rng.includes(k))],
+    spec: { id, kind: "joint", label: { zh: `共用地球：${lab("zh", "＋")}`, en: `Shared Earth: ${lab("en", " + ")}` }, parts: rng.map((k) => nodesSpec[k]) } };
+}
+
+// 地球狀態從 tFrom 到 tTo 的 6×6 轉移矩陣（列優先；細格積分，同 fineStm）
+const EYE6 = Float64Array.from({ length: 36 }, (_, k) => (k % 7 === 0 ? 1 : 0));
+export function earthTransition(tFrom, tTo) {
+  if (Math.abs(tTo - tFrom) < 1e-12) return EYE6;
+  const s = fineStm("Earth", [tFrom, tTo]);
+  return s.Phi.subarray((s.K - 1) * 36, s.K * 36);
 }
 
 // 地球 6 個初始狀態裡和剛體旋轉正交的 3 維（6×3，列優先）。旋轉方向 ξ_j：Φ_位置 ξ_j ≈ e_j × r_地球（正規方程）；
