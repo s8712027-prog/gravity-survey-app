@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e3d7e">
+<meta name="description" content="從行星測距與定位的殘差表，算出太陽系外圍每個方向還藏得住多重的看不見的天體。">
+<title>重力巡天 Gravity Survey</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="row between">
+    <h1>重力巡天 <span class="en">Gravity Survey</span></h1>
+    <button type="button" id="lang" class="chip" aria-label="切換語言 / Switch language">English</button>
+  </div>
+  <p class="sub" data-en="How heavy could an unseen body be, in each direction of the outer solar system? Computed from planetary ranging and astrometry residuals.">用行星測距與定位的殘差，推算太陽系外圍每個方向還藏得住多重的看不見的天體。</p>
+</header>
+
+<main>
+  <section class="card" id="card-data">
+    <h2 data-en="1&#12288;Data">1　資料</h2>
+    <div id="node-list" class="checks"></div>
+    <div class="row presets">
+      <span class="muted" data-en="Original model's sets:">原模型的組合：</span>
+      <button type="button" class="chip" data-preset="R1">R1</button>
+      <button type="button" class="chip" data-preset="I">I</button>
+      <button type="button" class="chip" data-preset="J">J</button>
+    </div>
+    <details id="upload" class="upload">
+      <summary data-en="Upload your own residual table (CSV / TSV)">上傳自己的殘差表（CSV／TSV）</summary>
+      <p class="muted small" data-en="One row per observation. The table stays on this device; nothing is sent anywhere.">一列一筆觀測。表格只在這台裝置上算，不會傳到任何地方。</p>
+      <input type="file" id="up-file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values">
+      <div id="up-form" class="up-form" hidden>
+        <div class="grid2">
+          <label><span data-en="Kind">觀測種類</span>
+            <select id="up-kind"><option value="ranging" data-en="Ranging (distance)">測距</option><option value="astrometry" data-en="Astrometry (sky position)">天文定位</option></select></label>
+          <label><span data-en="Target body">目標天體</span>
+            <select id="up-body"><option value="Mars" data-en="Mars">火星</option><option value="Jupiter" data-en="Jupiter">木星</option><option value="Saturn" data-en="Saturn">土星</option><option value="Pluto" data-en="Pluto">冥王星</option></select></label>
+          <label><span data-en="Time column">時間欄</span><select id="up-time"></select></label>
+          <label><span data-en="Time unit">時間單位</span>
+            <select id="up-tunit"><option value="year" data-en="Decimal year">十進位年</option><option value="jd">JD</option><option value="mjd">MJD</option><option value="iso" data-en="ISO date">ISO 日期</option></select></label>
+          <label><span id="up-r1-label" data-en="Residual column">殘差欄</span><select id="up-r1"></select></label>
+          <label class="astro-only"><span data-en="Second residual column">第二個殘差欄</span><select id="up-r2"></select></label>
+          <label><span data-en="Residual unit">殘差單位</span><select id="up-unit"></select></label>
+          <label><span data-en="Error column (optional)">誤差欄（可不選）</span><select id="up-sig"></select></label>
+          <label><span data-en="Group column (optional)">分組欄（可不選）</span><select id="up-group"></select></label>
+          <label class="astro-only"><span data-en="Station column (optional)">測站欄（可不選）</span><select id="up-station"></select></label>
+          <label><span data-en="Name">名稱</span><input type="text" id="up-name" maxlength="40"></label>
+        </div>
+        <p class="muted small" data-en="Nuisance parameters: the target's 6 initial orbital elements plus one constant offset per group. Errors are re-estimated from the scatter (within-bin noise + between-bin systematics), as in the original model. Bins: monthly for ranging, quarterly for astrometry.">干擾參數：目標天體 6 個軌道初值＋每組一個常數偏差。誤差照原模型從散佈重估（格內雜訊＋格間系統差）。分格：測距每月、定位每季。</p>
+        <label class="check-line small"><input type="checkbox" id="up-given" disabled> <span data-en="Use my error column as is (no re-estimation)">照我的誤差欄（不重估）</span></label>
+        <p class="muted small" data-en="Re-estimation is the safe default, but it also absorbs a real smooth signal into the between-bin systematics (a 0.2 Earth-mass body at 100 AU stops being detectable). Use your error column only if it already includes the systematics; the App then checks whether the residuals fit your errors after removing the most likely perturber (goodness of fit).">重估是安全的預設，但它也會把真的平滑訊號當成格間系統差吃掉（100 AU 的 0.2 地球質量就偵測不到了）。誤差欄已經含系統差時才照它用；App 會檢查扣掉最可能的攝動體後，殘差配不配得上你的誤差（擬合優度）。</p>
+        <button type="button" id="up-build" data-en="Build node">建立節點</button>
+      </div>
+      <div id="up-report" class="small"></div>
+    </details>
+  </section>
+
+  <section class="card" id="card-range">
+    <h2 data-en="2&#12288;Range">2　範圍</h2>
+    <div class="field">
+      <div class="label" data-en="Distance (AU)">距離（AU）</div>
+      <div id="radius-list" class="checks inline"></div>
+      <div class="row small custom-r">
+        <label><span data-en="Custom distance (AU, 50–1000)">自訂距離（AU，50–1000）</span> <input type="number" id="r-custom" min="50" max="1000" step="any" inputmode="decimal"></label>
+        <button type="button" id="r-add" data-en="Add">加入</button>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label" data-en="Sky grid">天球格</div>
+      <label class="radio"><input type="radio" name="res" value="8" checked> <span data-en="768 directions (fast)">768 個方向（快）</span></label>
+      <label class="radio"><input type="radio" name="res" value="16"> <span data-en="768 first, then 3,072 directions">先 768、再細算 3,072 個方向</span></label>
+    </div>
+    <p class="muted small" data-en="Orbits: circular, prograde; each direction tries three directions of motion (45° north, due east, 45° south) and the map shows the loosest limit.">軌道：圓軌道、順行；每個方向試三個運動方向（偏北 45°、正東、偏南 45°），天空圖取最鬆的上限。</p>
+    <button type="button" id="run" class="primary" data-en="Compute">計算</button>
+    <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    <p id="status" class="muted small" role="status">準備中…</p>
+  </section>
+
+  <section class="card" id="card-map">
+    <h2 id="map-title" data-en="3&#12288;Sky map">3　天空圖</h2>
+    <div id="radius-tabs" class="row tabs" role="tablist"></div>
+    <div class="row layers" role="tablist">
+      <button type="button" class="chip" data-layer="limit" aria-selected="true" data-en="99% mass limit">99% 質量上限</button>
+      <button type="button" class="chip" data-layer="dom" aria-selected="false" data-en="Deciding data set">決定的資料組</button>
+      <button type="button" class="chip" data-layer="ring" aria-selected="false" data-en="Blind spot (ring)">盲區（環）</button>
+    </div>
+    <div class="map-wrap">
+      <canvas id="map" width="960" height="480" aria-label="黃道座標的全天圖 / All-sky map in ecliptic coordinates"></canvas>
+    </div>
+    <div id="legend" class="legend"></div>
+    <p class="muted small key" id="map-key"></p>
+    <p id="probe" class="probe muted small"></p>
+  </section>
+
+  <section class="card" id="card-detail" hidden>
+    <h2 data-en="4&#12288;This direction">4　這個方向</h2>
+    <div id="detail-head" class="small"></div>
+    <div class="row between"><div class="label small muted" data-en="Upper limit vs distance">上限隨距離</div></div>
+    <div id="curve" class="curve"></div>
+    <div class="table-wrap"><table id="curve-table" class="summary small"></table></div>
+    <div class="label small muted" data-en="Which data set decides the limit here">這裡的上限由哪一組資料決定</div>
+    <div class="table-wrap"><table id="contrib" class="summary small"></table></div>
+    <p id="blind" class="small"></p>
+  </section>
+
+  <section class="card" id="card-readout">
+    <h2 data-en="5&#12288;Readout">5　讀出</h2>
+    <div id="readout" class="readout muted"></div>
+    <div id="trust" class="trust small"></div>
+    <div class="table-wrap"><table id="summary" class="summary"></table></div>
+  </section>
+
+  <section class="card" id="card-next">
+    <h2 data-en="6&#12288;Next step">6　下一步</h2>
+    <div class="label small muted" data-en="Which new observation would shrink the allowed region most (expected information gain, at the distance shown on the map)">哪一種新觀測最能縮小可能範圍（期望資訊增益；用天空圖目前的距離）</div>
+    <div id="cand-list" class="cand-list small"></div>
+    <button type="button" id="eig-run" disabled data-en="Rank observations">算觀測建議</button>
+    <div id="eig-out" class="small"></div>
+    <div class="label small muted sp" data-en="Where to look tonight">今晚在天上的位置</div>
+    <div class="row small">
+      <label><span data-en="Latitude">緯度</span> <input type="number" id="lat" step="0.01" min="-90" max="90" value="25.03"></label>
+      <label><span data-en="Longitude (east +)">經度（東經為正）</span> <input type="number" id="lon" step="0.01" min="-180" max="180" value="121.56"></label>
+      <button type="button" id="geo" data-en="Use my location">用我的位置</button>
+      <button type="button" id="sky-run" disabled data-en="Compute tonight">算今晚</button>
+    </div>
+    <div id="sky-out" class="small"></div>
+  </section>
+
+  <section class="card" id="card-export">
+    <h2 data-en="7&#12288;Export">7　匯出</h2>
+    <div class="row">
+      <button type="button" id="exp-csv" disabled data-en="Per-cell CSV">每格上限 CSV</button>
+      <button type="button" id="exp-json" disabled data-en="Everything (JSON)">全部（JSON）</button>
+      <button type="button" id="exp-png" disabled data-en="Sky map PNG">天空圖 PNG</button>
+      <button type="button" id="exp-curve" disabled data-en="Limit curve CSV">上限曲線 CSV</button>
+      <button type="button" id="exp-eig" disabled data-en="Observation ranking CSV">觀測建議 CSV</button>
+    </div>
+    <p class="muted small" data-en="The JSON holds settings, uploaded tables (as built nodes) with their error estimates, results, readout, trust labels, the last direction's curve and contributions, the observation ranking, and the code and data hashes, so a result can be recomputed.">JSON 含設定、上傳的表（建好的節點）與誤差估計、結果、讀出、可信度標示、最後點的方向的曲線與貢獻、觀測建議，以及程式與資料的雜湊，可以重算。</p>
+  </section>
+
+  <section class="card notes">
+    <h2 data-en="How to read">怎麼讀</h2>
+    <ul class="small">
+      <li data-en="&lt;b&gt;99% mass limit&lt;/b&gt;: in this direction and at this distance, a body heavier than this number is excluded by the data, with at most a 1% chance of being wrong. Unit: Earth masses.">
+        <b>99% 質量上限</b>：在這個方向、這個距離，比這個數字重的天體會被這份資料排除，錯判的機率不超過 1%。單位是地球質量。</li>
+      <li data-en="With &lt;b&gt;no detection&lt;/b&gt; no direction is given: the credible radius is 180°, meaning the data point nowhere.">
+        <b>沒偵測</b>時不給方向：可信半徑寫 180°，表示資料沒有指向任何地方。</li>
+      <li data-en="With a &lt;b&gt;detection&lt;/b&gt; the readout gives the best-fitting direction and a credible circle; the ecliptic mirror, the antipode and any other region that is not excluded get their own circles. A direction stays in only if every data set can be explained by one common mass (the original model's consistency test), so the credible region is smaller than the uncoloured part of the map. The radius includes one grid spacing to cover the gaps between grid points.">
+        <b>有偵測</b>時給擬合最好的方向和可信圓；黃道鏡像、對蹠、其他沒被排除的區域各自一個圓。一個方向要每一組資料都能用同一個質量解釋才算存活（原模型的一致性檢定），所以可信區域比天空圖沒塗灰的範圍小。半徑含一個格距，補格點之間的部分。</li>
+      <li data-en="Far away only the combination mass ÷ distance³ is measured: doubling the distance multiplies the limit by about 8.">
+        遠處只量得到「質量 ÷ 距離³」這個組合：距離加倍，上限大約變成 8 倍。</li>
+      <li data-en="&lt;b&gt;Blind spot&lt;/b&gt;: where a point mass looks almost the same as a ring of mass in the ecliptic (Kuiper-belt ring). Ephemerides that fit such a ring may already have absorbed the signal there, so the limit only holds if the reference ephemeris did not absorb it.">
+        <b>盲區</b>：點質量的訊號和黃道面上一圈環（古柏帶環）幾乎一樣的方向。擬合過環的星曆可能已經把那裡的訊號吸收掉，上限只在參考星曆沒吸收掉訊號的前提下成立。</li>
+      <li data-en="&lt;b&gt;Distance&lt;/b&gt;: any distance from 50 to 1000 AU can be added. Inside 50 AU the hypothesis comes close to Pluto's orbit (30–49 AU), which neither the original model nor the checks cover.">
+        <b>距離</b>：50–1000 AU 之間任何距離都可以加。50 AU 以內太靠近冥王星的軌道（30–49 AU），原模型和驗證都沒涵蓋。</li>
+      <li data-en="&lt;b&gt;One data set only&lt;/b&gt;: a single data set barely constrains the direction (in a test with one Saturn ranging set the main direction was about 120° off for a 0.05–0.4 Earth-mass perturber and still 28° off at 1 Earth mass; the truth was often in the mirror or the other region, and at 0.2 Earth masses it was in none of the circles). The credible circles were checked on synthetic worlds with four data sets and are not guaranteed with one.">
+        <b>只有一組資料</b>：一組資料對方向的約束很弱（只用一組土星測距的測試：攝動體 0.05–0.4 地球質量時主方向偏約 120°，1 地球質量也偏 28°；真值常落在鏡像或另一區，0.2 地球質量那次不在任何一個圓裡）。可信圓是在四組資料的合成世界上驗證的，一組資料時不保證圈得到。</li>
+      <li data-en="&lt;b&gt;Your own error column&lt;/b&gt;: errors that miss the systematics also produce a &amp;quot;detection&amp;quot;. The sign-flip arm cannot tell that apart from a real signal; the goodness of fit after removing the best-fitting of the listed candidate perturbers can (χ² ÷ degrees of freedom should be near 1).">
+        <b>照自己的誤差欄</b>：漏了系統差的誤差欄也會「偵測到」。翻號空臂分不開這和真的訊號；扣掉讀出列出的候選方向中最能解釋的攝動體之後，擬合優度分得開（χ² ÷ 自由度應該接近 1）。</li>
+      <li data-en="Built-in data are published observations (full citations under Data sources below); residual tables were computed on a desktop and ship with the App.">
+        內建資料是已發表的觀測（完整出處見下方「資料來源與引用」）；殘差表在電腦上先算好、隨 App 附上。</li>
+    </ul>
+    <p class="muted small" id="version"></p>
+  </section>
+
+  <section class="card notes" id="card-sources">
+    <h2 data-en="Data sources and citations">資料來源與引用</h2>
+    <p class="small" data-en="This App is non-commercial and free to use. The built-in data are published observations and remain the property of their authors and providers; the App only ships residual tables computed on a desktop. If you publish results based on these data, please cite the original sources:">本 App 不營利、免費使用。內建資料都是已發表的觀測，權利屬原作者與資料提供者；App 只附上在電腦上先算好的殘差表。用這些資料發表結果時，請引用原始出處：</p>
+    <ul class="small">
+      <li data-en="&lt;b&gt;Saturn: Cassini normal points (INPOP team)&lt;/b&gt;: A. Di Ruscio, A. Fienga, D. Durante, L. Iess, J. Laskar, M. Gastineau, “Analysis of Cassini radio tracking data for the construction of INPOP19a: A new estimate of the Kuiper belt mass”, A&amp;amp;A 640, A7 (2020), &lt;a href=&quot;https://doi.org/10.1051/0004-6361/202037920&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;doi:10.1051/0004-6361/202037920&lt;/a&gt;. Data from the INPOP team&#x27;s APDB (Astrometric Planetary Data Base); the App holds monthly residuals built from these normal points.">
+        <b>土星：卡西尼號正規點（INPOP 團隊）</b>：A. Di Ruscio, A. Fienga, D. Durante, L. Iess, J. Laskar, M. Gastineau, “Analysis of Cassini radio tracking data for the construction of INPOP19a: A new estimate of the Kuiper belt mass”, A&amp;A 640, A7 (2020), <a href="https://doi.org/10.1051/0004-6361/202037920" target="_blank" rel="noopener">doi:10.1051/0004-6361/202037920</a>。資料取自 INPOP 團隊的 APDB（Astrometric Planetary Data Base）；App 內是依這些正規點分月整理的殘差。</li>
+      <li data-en="&lt;b&gt;Pluto astrometry, Mars and Cassini ranging (JPL)&lt;/b&gt;: NASA/JPL Solar System Dynamics. Data retrieved on 2026, October 20. Planetary Observational Data. &lt;a href=&quot;https://ssd.jpl.nasa.gov&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;https://ssd.jpl.nasa.gov&lt;/a&gt;">
+        <b>冥王星照相定位、火星與卡西尼號測距（JPL）</b>：NASA/JPL Solar System Dynamics. Data retrieved on 2026, October 20. Planetary Observational Data. <a href="https://ssd.jpl.nasa.gov" target="_blank" rel="noopener">https://ssd.jpl.nasa.gov</a></li>
+      <li data-en="&lt;b&gt;Mars ranging&lt;/b&gt;: A. S. Konopliv et al., Icarus 211, 401–428 (2011), &lt;a href=&quot;https://doi.org/10.1016/j.icarus.2010.10.004&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;doi:10.1016/j.icarus.2010.10.004&lt;/a&gt;.">
+        <b>火星測距</b>：A. S. Konopliv et al., Icarus 211, 401–428 (2011), <a href="https://doi.org/10.1016/j.icarus.2010.10.004" target="_blank" rel="noopener">doi:10.1016/j.icarus.2010.10.004</a>。</li>
+      <li data-en="&lt;b&gt;Saturn (JPL) Cassini ranging&lt;/b&gt;: A. Hees, W. M. Folkner, R. A. Jacobson, R. S. Park, Phys. Rev. D 89, 102002 (2014), &lt;a href=&quot;https://doi.org/10.1103/PhysRevD.89.102002&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;doi:10.1103/PhysRevD.89.102002&lt;/a&gt;.">
+        <b>土星（JPL）卡西尼號測距</b>：A. Hees, W. M. Folkner, R. A. Jacobson, R. S. Park, Phys. Rev. D 89, 102002 (2014), <a href="https://doi.org/10.1103/PhysRevD.89.102002" target="_blank" rel="noopener">doi:10.1103/PhysRevD.89.102002</a>。</li>
+      <li data-en="&lt;b&gt;Ephemeris and station data&lt;/b&gt;: computed values use the JPL DE440 ephemeris (R. S. Park, W. M. Folkner, J. G. Williams, D. H. Boggs, AJ 161, 105 (2021), &lt;a href=&quot;https://doi.org/10.3847/1538-3881/abd414&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;doi:10.3847/1538-3881/abd414&lt;/a&gt;); Earth orientation and DSN station coordinates from NAIF (JPL).">
+        <b>星曆與測站資料</b>：計算值用 JPL DE440 星曆（R. S. Park, W. M. Folkner, J. G. Williams, D. H. Boggs, AJ 161, 105 (2021), <a href="https://doi.org/10.3847/1538-3881/abd414" target="_blank" rel="noopener">doi:10.3847/1538-3881/abd414</a>）；地球定向與 DSN 測站座標取自 NAIF（JPL）。</li>
+    </ul>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

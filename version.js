@@ -1,0 +1,2 @@
+// 自動產生（tools/stamp_version.mjs），不要手改
+export const VERSION = {"app":"0.2.2-段2補2","engine":"c2dfcc418561ecfcd2df5b80eb707c32bda130402cef1768465437ead367fa76","data":"a9a2e694d57be47707a332e162cbde3f3f775ec3a6f773a5de5b0f486d4a84e2","files":["basis.js","evidence.js","filter.js","forward.js","geometry.js","gof.js","kepler.js","linalg.js","nodes.js","numeric.js","plan.js","sky.js","special.js","survey.js","upload.js"]};
