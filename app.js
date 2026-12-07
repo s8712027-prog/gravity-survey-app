@@ -25,7 +25,7 @@ const $ = (s) => document.querySelector(s);
 
 const state = { payload: null, selected: new Set(), radii: new Set([50, 100, 200, 400]), results: {}, view: null, logQ: null,
   detected: null, readouts: {}, setupMs: null, running: false, settings: null, layer: "limit", probe: null, detail: null,
-  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: "known", ring: false };
+  flip: null, eig: null, sky: null, uploads: {}, upload: null, status: null, lang: "zh", customRadii: [], gof: {}, earth: "shared", ring: true };   // 物理強化 1c：預設照參考星曆的做法（地球軌道與環質量都從資料估）
 try { state.lang = localStorage.getItem("gs-lang") || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en"); } catch { /* 私密模式 */ }
 const T = (zh, en) => (state.lang === "en" ? en : zh);
 const psiName = (psi) => ({ "-45": T("偏南 45°", "45° south"), "0": T("正東", "due east"), "45": T("偏北 45°", "45° north") })[String(psi)];
@@ -56,6 +56,8 @@ async function initPool() {
   const t0 = performance.now();
   workers = Array.from({ length: NW }, () => { const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); w.onmessage = onMsg; return w; });
   await Promise.all(workers.map((w) => call(w, { type: "init", dataUrl: DATA_URL })));
+  // 物理強化 1c：背景執行緒一開始是原模型的引擎；預設不是原模型時照目前的選項重建一次
+  if (state.earth !== "known" || state.ring) await Promise.all(workers.map((w) => call(w, { type: "options", earth: state.earth !== "known", ring: state.ring })));
   return performance.now() - t0;
 }
 
@@ -899,6 +901,9 @@ async function main() {
     drawMap();
   }));
   setStatus(`啟動 ${NW} 個背景執行緒…`, `Starting ${NW} background threads…`);
+  // 物理強化 1c：選項照程式的狀態勾（瀏覽器重新載入時可能自己還原表單）
+  $(`input[name=earth][value="${Object.keys(EARTH_RADIO).find((k) => EARTH_RADIO[k] === state.earth)}"]`).checked = true;
+  $(`input[name=ring][value="${state.ring ? "1" : "0"}"]`).checked = true;
   const ms = await initPool();
   state.initMs = ms;
   setStatus(`就緒（${NW} 個背景執行緒，載入 ${(ms / 1000).toFixed(1)} s）。勾好資料與距離後按「計算」。`, `Ready (${NW} background threads, loaded in ${(ms / 1000).toFixed(1)} s). Choose data and distances, then press Compute.`);

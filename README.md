@@ -27,7 +27,7 @@
    - **J**：土星（JPL）＋冥王星＋火星
 
    也可以上傳自己的殘差表（見下方格式）。
-2. **範圍**：選距離（50、100、200、400、800 AU，或自訂 50–1000 AU），再選天球格（768 個方向，或先 768 再細算 3,072 個方向），以及地球軌道怎麼處理：「視為已知」「測距資料共用一份」或「每組測距資料各自估」，古柏帶環「不估」或「一起估環質量」（見「限制」）。
+2. **範圍**：選距離（50、100、200、400、800 AU，或自訂 50–1000 AU），再選天球格（768 個方向，或先 768 再細算 3,072 個方向），以及地球軌道怎麼處理：「測距資料共用一份」（預設）、「視為已知」（原模型）或「每組測距資料各自估」，古柏帶環「一起估環質量」（預設）或「不估」（原模型）（見「限制」）。
 3. **計算**：畫出天空圖，可以切換「99% 質量上限」「決定的資料組」「盲區（環）」三種圖層。
 4. **點天空圖**：看那個方向的上限隨距離變化，以及哪一組資料決定了上限。
 5. **讀出**：看有沒有偵測、方向、可信圓，以及這個結論的可信度標示。
@@ -66,16 +66,17 @@ year,res_m
 ## 驗證過什麼
 
 - 內建的計算和原始研究模型逐項對照過。
-- 預先登記的合成測試（先凍結判準再跑）：8/8 通過。
-- 例：組合 J、100 AU、3,072 個方向，99% 上限是 0.0078–0.077 地球質量（依方向不同）。
+- 預先登記的合成測試（先凍結判準再跑）：8/8 通過（在原模型的設定下；預設設定下有偵測時的定位涵蓋率沒有重驗）。
+- 例：組合 J、100 AU、768 個方向，預設設定的 99% 上限是 0.0045–18 地球質量（依方向不同，中位數 0.042）；原模型是 0.0078–0.075（中位數 0.028）。
 - 速度：在很舊的 Android 10 平板上，768 個方向 10–16 秒，3,072 個方向 38–64 秒。
 
 ## 限制
 
 - **只有一組資料時，方向幾乎定不出來。** 只用一組土星測距的測試裡，主方向可偏約 120°；App 會標示。
 - **盲區**：有些方向上，點質量的訊號和古柏帶的一圈環幾乎一樣，分不開。
-- **地球軌道的假設影響很大。** 測距量的是地球到目標天體的距離。預設「視為已知」假設地球軌道已由別的資料定好。「每組測距資料各自估」讓每組資料自己重新擬合地球軌道，上限會鬆很多（內建三個組合在 50–200 AU：中位數 2.2–4.3 倍，個別方向到約 40 倍）。「測距資料共用一份」讓選到的測距資料一起擬合同一份地球軌道：組合 I、J 的中位數只鬆 1.01–1.17 倍，少數資料幾乎看不到訊號的方向仍到約 45 倍；只有一組測距時（R1）和各自估相同。真實星曆擬合地球軌道用的資料比這裡多，真實情況應該在「共用」和「視為已知」之間。
-- **古柏帶環**：參考星曆擬合過古柏帶環，盲區方向的訊號可能已經被吸收。預設「不估」時，上限只在這件事沒發生的前提下成立。選「一起估環質量」時，一個環的質量和攝動體一起估（全部資料共用一份），上限不再靠這個前提，但會變鬆：50 AU、地球軌道視為已知時，中位數 R1 約 3.5 倍、I 約 1.02 倍、J 約 1.15 倍，幾乎被環吸收的方向 20–40 倍，更遠處少數方向超過 200 倍；地球軌道也共用一份時，I 約 1.8 倍、J 約 1.01 倍。三個組合都沒有因此變成偵測。
+- **地球軌道的假設影響很大。** 測距量的是地球到目標天體的距離。參考星曆（DE440、INPOP19a）的地球軌道是從資料擬合的，所以預設讓選到的測距資料一起擬合同一份地球軌道（「測距資料共用一份」）；原模型的「視為已知」偏樂觀。共用時，組合 I、J 的上限中位數只比「視為已知」鬆 1.01–1.17 倍；只有一組測距時（R1）等於每組各自估，內建組合在 50–200 AU 中位數鬆約 2.2–4.3 倍。真實星曆擬合地球軌道用的資料比這裡多，真實情況應該在「共用」和「視為已知」之間。
+- **古柏帶環**：參考星曆都擬合過古柏帶環的質量（DE440 是 44 AU 一個環），盲區方向的訊號可能已經被吸收。預設讓 44 AU 一個環的質量和攝動體一起估（全部資料共用一份），上限不靠「沒被吸收」這個前提；原模型的「不估」只在沒被吸收的前提下成立。
+- **預設和原模型差多少**：同一個像素比，預設的上限中位數是原模型的 R1 約 4.2 倍、I 約 2.1 倍、J 約 1.6 倍（50 AU），幾乎被地球軌道或環吸收的方向鬆到幾十到幾百倍。100 AU 的注入測試，只看注入的訊號時，剛好偵測得到的質量中位數 R1 約 5.3 倍、J 約 1.8 倍。三個組合都沒有偵測。J 在預設下 log Q 2.40，高於全部 40 次翻號、但不到門檻 4.61；土星 JPL 和火星對環質量的要求差 2.6σ，可能就是來源，這不是偵測。
 - 只算圓軌道、順行；50 AU 以內太靠近冥王星的軌道，不支援。
 - 測過的裝置：舊 Android 10 平板與桌機瀏覽器。iOS 與新手機還沒測。
 - 這是推論工具：它說明資料能排除什麼、指向哪裡，本身不是發現的宣稱。
@@ -92,7 +93,7 @@ year,res_m
 
 ## 版本與回報
 
-- 目前版本 0.2.5。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
+- 目前版本 0.2.6。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
 - 這個倉庫就是網站本身，全是靜態檔，不需要伺服器。
 - 問題、建議或想拿它測什麼，歡迎開 Issue。
 
@@ -117,7 +118,7 @@ Everything is computed on your device; uploaded tables never leave it.
 ### How to use
 
 1. **Data**: tick built-in observations, or use a preset — **R1** Saturn (INPOP) + Pluto; **I** R1 + Mars; **J** Saturn (JPL) + Pluto + Mars. Or upload your own residual table.
-2. **Range**: 50, 100, 200, 400, 800 AU or any distance from 50 to 1000 AU; 768 or 3,072 sky directions; Earth's orbit known, shared by the ranging sets, or fitted by each ranging set; a Kuiper-belt ring not fitted, or its mass fitted together (see Limitations).
+2. **Range**: 50, 100, 200, 400, 800 AU or any distance from 50 to 1000 AU; 768 or 3,072 sky directions; Earth's orbit shared by the ranging sets (default), known (original model), or fitted by each ranging set; the Kuiper-belt ring mass fitted together (default) or not fitted (original model) (see Limitations).
 3. **Compute**: sky map with three layers (99% mass limit, deciding data set, blind spot).
 4. **Tap the map**: the limit versus distance in that direction and which data set decides it.
 5. **Readout and export**: detection status, direction, credible circles and trust labels; CSV, JSON (with code and data hashes, so results can be recomputed) and PNG.
@@ -132,14 +133,15 @@ CSV or TSV with a header row, one observation per row. Time as decimal year, JD,
 
 ### Checked
 
-The built-in computation was compared item by item with the original research model; pre-registered synthetic tests (criteria frozen before the run) passed 8/8. Example: preset J at 100 AU gives 99% limits of 0.0078–0.077 Earth masses depending on direction. On a very old Android 10 tablet, 768 directions take 10–16 s and 3,072 directions 38–64 s.
+The built-in computation was compared item by item with the original research model; pre-registered synthetic tests (criteria frozen before the run) passed 8/8 (with the original model's settings; localization coverage with the defaults has not been re-checked). Example: preset J at 100 AU, 768 directions, default settings: 99% limits of 0.0045–18 Earth masses depending on direction (median 0.042); the original model gives 0.0078–0.075 (median 0.028). On a very old Android 10 tablet, 768 directions take 10–16 s and 3,072 directions 38–64 s.
 
 ### Limitations
 
 - One data set alone barely constrains the direction (about 120° off in a single-Saturn test); the App flags this.
 - In some directions a point mass looks almost the same as a Kuiper-belt ring and the two cannot be told apart.
-- The Earth-orbit assumption matters a lot. Ranging measures the Earth–target distance. The default treats Earth's orbit as known from other data. With "fitted by each ranging set" every ranging set re-fits Earth's orbit on its own and the limits loosen considerably (built-in presets at 50–200 AU: 2.2–4.3 times in the median, up to about 40 times in some directions). With "shared by the ranging sets" the selected ranging sets fit one Earth orbit together: presets I and J loosen only 1.01–1.17 times in the median, still up to about 45 times in a few directions where the data see almost no signal; with a single ranging set (R1) it equals the per-set fit. Real ephemerides fit Earth's orbit to more data than this App has, so the truth should lie between "shared" and "known".
-- Kuiper-belt ring: the reference ephemerides fitted a Kuiper-belt ring, which may already have absorbed the signal in the blind-spot directions. With the default "not fitted", the limits hold only if that did not happen. With "fit the ring mass together", one ring's mass is fitted together with the perturber (one value shared by all data sets), so the limits no longer rely on that premise but loosen: at 50 AU with Earth's orbit known, about 3.5 times for R1, 1.02 for I and 1.15 for J in the median, 20–40 times in directions the ring almost absorbs and more than 200 times in a few directions farther out; with Earth's orbit also shared, about 1.8 times for I and 1.01 for J. None of the presets becomes a detection.
+- The Earth-orbit assumption matters a lot. Ranging measures the Earth–target distance. The reference ephemerides (DE440, INPOP19a) fitted Earth's orbit to the data, so by default the selected ranging sets fit one Earth orbit together ("shared by the ranging sets"); the original model's "known" is optimistic. Shared, presets I and J loosen only 1.01–1.17 times in the median relative to "known"; with a single ranging set (R1) it equals fitting each set on its own, which loosens the built-in presets about 2.2–4.3 times in the median at 50–200 AU. Real ephemerides fit Earth's orbit to more data than this App has, so the truth should lie between "shared" and "known".
+- Kuiper-belt ring: the reference ephemerides fitted the Kuiper-belt ring mass (DE440: one ring at 44 AU), so the signal in the blind-spot directions may already have been absorbed. By default one ring's mass at 44 AU is fitted together with the perturber (one value shared by all data sets), so the limits do not rely on it not having been absorbed; the original model's "not fitted" holds only if it was not.
+- Default vs. original model: pixel by pixel, the default median limits are about 4.2 times the original model's for R1, 2.1 for I and 1.6 for J (50 AU), and tens to hundreds of times in directions that Earth's orbit or the ring almost absorb. In injection tests at 100 AU, counting only the injected signal, the mass needed for a detection rises about 5.3 times for R1 and 1.8 times for J in the median. None of the presets is a detection. With the defaults J has log Q 2.40, above all 40 sign-flip runs but below the threshold 4.61; the JPL Saturn and Mars data disagree on the ring mass by 2.6σ, a likely source; this is not a detection.
 - Circular prograde orbits only; nothing inside 50 AU.
 - Tested on an old Android 10 tablet and desktop browsers; not yet on iOS or new phones.
 - It is an inference tool: it shows what the data exclude and where they point, not a discovery claim.
@@ -150,4 +152,4 @@ Full citations are in the Chinese section above and in the App's last section. P
 
 ### Version and feedback
 
-Version 0.2.5; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.
+Version 0.2.6; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.
