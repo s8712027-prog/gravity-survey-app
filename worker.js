@@ -5,6 +5,7 @@ import { readout } from "./engine/survey.js";
 import { candidateSpec, responses, eigOf } from "./engine/plan.js";
 import { gofGuard } from "./engine/gof.js";
 import { jointOf } from "./engine/nodes.js";
+import { ringConsistency } from "./engine/ringcheck.js";
 
 let sv = null;
 
@@ -40,7 +41,15 @@ self.onmessage = async (ev) => {
       const t0 = performance.now();
       const r = sv.select(m.ids);
       for (const id of m.ids) sv.basis(id);
-      self.postMessage({ type: "selected", id: m.id, ...r, ms: performance.now() - t0 });
+      // 物理強化 1d：環一起估時，各組資料各自估的環質量與「共用一份」的一致性 e 值（白雜訊版；engine/ringcheck.js）
+      let ringCheck = null;
+      if (sv.ringMode) {
+        try {
+          const rc = ringConsistency(sv, m.ids);
+          ringCheck = { sets: rc.sets.map((q) => ({ set: q.set, mass: q.mass, sigma: q.sigma })), logE: rc.logE, chi2: rc.chi2, df: rc.df };
+        } catch (err) { ringCheck = { error: String(err && err.message || err) }; }   // 例：某一組對環完全沒有資訊（G 不是正定的）
+      }
+      self.postMessage({ type: "selected", id: m.id, ...r, ringCheck, ms: performance.now() - t0 });
     } else if (m.type === "chunk") {
       const t0 = performance.now();
       const rows = sv.mapChunk(m.R, m.nside, m.p0, m.p1, m.psis);

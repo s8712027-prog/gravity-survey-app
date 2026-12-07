@@ -200,7 +200,7 @@ async function run() {
     const sel = await Promise.all(workers.map((w) => call(w, { type: "select", ids: state.settings.nodes })));
     state.setupMs = { select: performance.now() - t0, perWorker: sel.map((s) => s.ms) };
     state.logQ = sel[0].logQ; state.detected = sel[0].detected; state.lim = sel[0].lim;
-    state.ringFit = state.ring ? { mass: sel[0].ringMass, sigma: sel[0].ringMassSigma } : null;
+    state.ringFit = state.ring ? { mass: sel[0].ringMass, sigma: sel[0].ringMassSigma, check: sel[0].ringCheck || null } : null;   // 1d：各組各自估＋一致性
     const total = radii.length * nsides.reduce((s, n) => s + npix(n), 0);
     let done = 0;
     for (const ns of nsides) {
@@ -452,7 +452,7 @@ function renderDetail() {
   if (ringFitted() && state.ringFit) {
     const rf = state.ringFit;
     $("#blind").innerHTML = T(`<b>古柏帶環</b>：環（黃道面、44 AU）的質量和攝動體一起估，全部資料共用一份：估計 ${rf.mass.toExponential(2)} ± ${rf.sigma.toExponential(2)} 地球質量（相對於參考星曆已有的環）。這裡的上限已經是環質量自由時的上限，不用再放寬。`,
-      `<b>Kuiper-belt ring</b>: the ring's mass (ecliptic, 44 AU) is fitted together with the perturber, one value shared by all data sets: ${rf.mass.toExponential(2)} ± ${rf.sigma.toExponential(2)} Earth masses (relative to the ring already in the reference ephemeris). The limit here already allows a free ring mass; no further loosening is needed.`);
+      `<b>Kuiper-belt ring</b>: the ring's mass (ecliptic, 44 AU) is fitted together with the perturber, one value shared by all data sets: ${rf.mass.toExponential(2)} ± ${rf.sigma.toExponential(2)} Earth masses (relative to the ring already in the reference ephemeris). The limit here already allows a free ring mass; no further loosening is needed.`) + ringCheckHtml(rf.check);
     return;
   }
   const ring = d.ring;
@@ -853,10 +853,22 @@ function exportCsv() {
   }
   download(`gravity_survey_${stamp()}.csv`, new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
 }
+// 物理強化 1d：各組資料各自估的環質量與「共用一份」的一致性 e 值（白雜訊版；04_物理強化.md 1d）
+function ringCheckHtml(c) {
+  if (!c) return "";
+  if (c.error) return T(`<br>各組資料各自估的環質量算不出來（${esc(c.error)}）。`, `<br>Could not fit one ring mass per data set (${esc(c.error)}).`);
+  const list = c.sets.map((q) => `${esc(labelOf(q.set))} ${q.mass.toExponential(2)} ± ${q.sigma.toExponential(2)}`).join(T("；", "; "));
+  if (c.sets.length < 2) return T(`<br>只有一組資料，不用檢查各組是否一致。`, `<br>Only one data set: no consistency check needed.`);
+  const E = Math.exp(c.logE), Es = E < 10 ? E.toPrecision(2) : E < 1e4 ? String(Math.round(E)) : E.toExponential(1), bad = c.logE >= Math.log(100);
+  return T(`<br>各組資料各自估（每組一個環質量）：${list}。一致性（「全部資料共用一個環質量」的 e 值，假設殘差是白雜訊）：E ＝ ${Es}（χ² ${c.chi2.toFixed(2)}，自由度 ${c.df}）。` +
+      (bad ? `<b>白雜訊下各組要的環質量不同（E ≥ 100）</b>，但還不能下結論：殘差有短程相關時這個證據會變弱（內建資料照上游估的相關重算，都沒有到 100）；也可能是某一組殘差有系統誤差。如果真的不同，這裡共用一份環的上限偏樂觀。` : "沒有證據說各組要的環質量不同（E ≥ 100 才算）。"),
+    `<br>One ring mass per data set: ${list}. Consistency (e-value against "all data sets share one ring mass", assuming white-noise residuals): E = ${Es} (χ² ${c.chi2.toFixed(2)}, ${c.df} d.o.f.). ` +
+      (bad ? `<b>Under white noise the data sets want different ring masses (E ≥ 100)</b>, but this is not conclusive: short-range correlated residuals weaken the evidence (recomputed with the upstream correlation estimates, none of the built-in combinations reaches 100), and one data set may have systematic errors. If they really differ, the limits here (one shared ring) are optimistic.` : "No evidence that the data sets want different ring masses (that needs E ≥ 100)."));
+}
 function exportJson() {
   const out = { app: "重力巡天 Gravity Survey", version: VERSION, created: new Date().toISOString(), language: state.lang, settings: state.settings,
     evidence: { logQ: state.logQ, detected: state.detected, threshold: Math.log(100), alpha: 0.01 },
-    trust: { sign_flip_null_arm: state.flip },
+    trust: { sign_flip_null_arm: state.flip }, kuiper_ring_fit: state.ringFit,
     uploads: Object.fromEntries(Object.entries(state.uploads).map(([id, u]) => [id, { source: u.source, noise: u.noise, estimate: u.estimate,
       report: { ...u.report, per_bin: undefined }, node: u.spec }])),
     setup_ms: state.setupMs, radii: {}, last_direction: state.detail, observation_ranking: state.eig, tonight: state.sky,

@@ -76,7 +76,8 @@ year,res_m
 - **盲區**：有些方向上，點質量的訊號和古柏帶的一圈環幾乎一樣，分不開。
 - **地球軌道的假設影響很大。** 測距量的是地球到目標天體的距離。參考星曆（DE440、INPOP19a）的地球軌道是從資料擬合的，所以預設讓選到的測距資料一起擬合同一份地球軌道（「測距資料共用一份」）；原模型的「視為已知」偏樂觀。共用時，組合 I、J 的上限中位數只比「視為已知」鬆 1.01–1.17 倍；只有一組測距時（R1）等於每組各自估，內建組合在 50–200 AU 中位數鬆約 2.2–4.3 倍。真實星曆擬合地球軌道用的資料比這裡多，真實情況應該在「共用」和「視為已知」之間。
 - **古柏帶環**：參考星曆都擬合過古柏帶環的質量（DE440 是 44 AU 一個環），盲區方向的訊號可能已經被吸收。預設讓 44 AU 一個環的質量和攝動體一起估（全部資料共用一份），上限不靠「沒被吸收」這個前提；原模型的「不估」只在沒被吸收的前提下成立。
-- **預設和原模型差多少**：同一個像素比，預設的上限中位數是原模型的 R1 約 4.2 倍、I 約 2.1 倍、J 約 1.6 倍（50 AU），幾乎被地球軌道或環吸收的方向鬆到幾十到幾百倍。100 AU 的注入測試，只看注入的訊號時，剛好偵測得到的質量中位數 R1 約 5.3 倍、J 約 1.8 倍。三個組合都沒有偵測。J 在預設下 log Q 2.40，高於全部 40 次翻號、但不到門檻 4.61；土星 JPL 和火星對環質量的要求差 2.6σ，可能就是來源，這不是偵測。
+- **預設和原模型差多少**：同一個像素比，預設的上限中位數是原模型的 R1 約 4.2 倍、I 約 2.1 倍、J 約 1.6 倍（50 AU），幾乎被地球軌道或環吸收的方向鬆到幾十到幾百倍。100 AU 的注入測試，只看注入的訊號時，剛好偵測得到的質量中位數 R1 約 5.3 倍、J 約 1.8 倍。三個組合都沒有偵測。J 在預設下 log Q 2.40，高於全部 40 次翻號、但不到門檻 4.61，這不是偵測（來源見下一條）。
+- **各組資料要的環質量是否一致**：環一起估時，細節會列出每組資料各自估的環質量，和「全部資料共用一個環質量」的 e 值。內建的 J 在預設下 E≈560（假設殘差是白雜訊），但照殘差短程相關的估計重算只剩約 42，不到 100，所以不宣稱不一致。J 的 log Q 2.40 在每組各自一份環時降到 −0.73，拿掉火星或土星 JPL 任一組也會消失；但因為不一致沒有成立，來源仍列為未定。R1、I 在兩種地球設定下都沒有證據說不一致（E ≤ 7.1）。
 - 只算圓軌道、順行；50 AU 以內太靠近冥王星的軌道，不支援。
 - 測過的裝置：舊 Android 10 平板與桌機瀏覽器。iOS 與新手機還沒測。
 - 這是推論工具：它說明資料能排除什麼、指向哪裡，本身不是發現的宣稱。
@@ -93,7 +94,7 @@ year,res_m
 
 ## 版本與回報
 
-- 目前版本 0.2.6。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
+- 目前版本 0.2.7。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
 - 這個倉庫就是網站本身，全是靜態檔，不需要伺服器。
 - 問題、建議或想拿它測什麼，歡迎開 Issue。
 
@@ -141,7 +142,8 @@ The built-in computation was compared item by item with the original research mo
 - In some directions a point mass looks almost the same as a Kuiper-belt ring and the two cannot be told apart.
 - The Earth-orbit assumption matters a lot. Ranging measures the Earth–target distance. The reference ephemerides (DE440, INPOP19a) fitted Earth's orbit to the data, so by default the selected ranging sets fit one Earth orbit together ("shared by the ranging sets"); the original model's "known" is optimistic. Shared, presets I and J loosen only 1.01–1.17 times in the median relative to "known"; with a single ranging set (R1) it equals fitting each set on its own, which loosens the built-in presets about 2.2–4.3 times in the median at 50–200 AU. Real ephemerides fit Earth's orbit to more data than this App has, so the truth should lie between "shared" and "known".
 - Kuiper-belt ring: the reference ephemerides fitted the Kuiper-belt ring mass (DE440: one ring at 44 AU), so the signal in the blind-spot directions may already have been absorbed. By default one ring's mass at 44 AU is fitted together with the perturber (one value shared by all data sets), so the limits do not rely on it not having been absorbed; the original model's "not fitted" holds only if it was not.
-- Default vs. original model: pixel by pixel, the default median limits are about 4.2 times the original model's for R1, 2.1 for I and 1.6 for J (50 AU), and tens to hundreds of times in directions that Earth's orbit or the ring almost absorb. In injection tests at 100 AU, counting only the injected signal, the mass needed for a detection rises about 5.3 times for R1 and 1.8 times for J in the median. None of the presets is a detection. With the defaults J has log Q 2.40, above all 40 sign-flip runs but below the threshold 4.61; the JPL Saturn and Mars data disagree on the ring mass by 2.6σ, a likely source; this is not a detection.
+- Default vs. original model: pixel by pixel, the default median limits are about 4.2 times the original model's for R1, 2.1 for I and 1.6 for J (50 AU), and tens to hundreds of times in directions that Earth's orbit or the ring almost absorb. In injection tests at 100 AU, counting only the injected signal, the mass needed for a detection rises about 5.3 times for R1 and 1.8 times for J in the median. None of the presets is a detection. With the defaults J has log Q 2.40, above all 40 sign-flip runs but below the threshold 4.61; this is not a detection (on its source see the next item).
+- Do the data sets want the same ring mass? With the ring fitted, the direction details list the ring mass each data set wants on its own and an e-value for "all data sets share one ring mass". The built-in J gets E ≈ 560 under the defaults (assuming white-noise residuals) but only about 42 when the estimated short-range residual correlation is taken into account, below 100, so no disagreement is claimed. J's log Q 2.40 drops to −0.73 with one ring mass per data set and disappears if either Mars or JPL Saturn is removed, but since the disagreement is not established its source is left open. R1 and I show no evidence of disagreement under either Earth setting (E ≤ 7.1).
 - Circular prograde orbits only; nothing inside 50 AU.
 - Tested on an old Android 10 tablet and desktop browsers; not yet on iOS or new phones.
 - It is an inference tool: it shows what the data exclude and where they point, not a discovery claim.
@@ -152,4 +154,4 @@ Full citations are in the Chinese section above and in the App's last section. P
 
 ### Version and feedback
 
-Version 0.2.6; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.
+Version 0.2.7; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.
