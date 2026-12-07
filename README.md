@@ -68,6 +68,7 @@ year,res_m
 - 內建的計算和原始研究模型逐項對照過。
 - 預先登記的合成測試（先凍結判準再跑）：8/8 通過（在原模型的設定下；預設設定下有偵測時的定位涵蓋率沒有重驗）。
 - 例：組合 J、100 AU、768 個方向，預設設定的 99% 上限是 0.0045–18 地球質量（依方向不同，中位數 0.042）；原模型是 0.0078–0.075（中位數 0.028）。
+- 和已發表結果對照（Fienga et al. 2020，INPOP19a 對 P9 位置的約束）：算 400 AU 以上的距離時，讀出卡下面會列「黃道上的排除距離」並和這篇並列。內建資料在預設下，黃道上每個方向排除 5 地球質量到約 400–480 AU（這篇是 500–600 AU）；兩邊的排除門檻差很多（這裡 Δχ² 約 6–12，這篇的 χ² 準則約 920），換成同一個門檻時內建資料只到約 210–350 AU，所以 App 的資料比星曆全部資料弱、數字不能直接比。最鬆的方向和這篇最可接受的區域在同一塊天空（黃經約 17°），環吸收最多的方向離這篇說環質量被調低的區域約 25°。
 - 速度：在很舊的 Android 10 平板上，768 個方向 10–16 秒，3,072 個方向 38–64 秒。
 
 ## 限制
@@ -91,10 +92,11 @@ year,res_m
 - **火星測距**：A. S. Konopliv et al., Icarus 211, 401–428 (2011), [doi:10.1016/j.icarus.2010.10.004](https://doi.org/10.1016/j.icarus.2010.10.004)
 - **土星（JPL）卡西尼號測距**：A. Hees, W. M. Folkner, R. A. Jacobson, R. S. Park, Phys. Rev. D 89, 102002 (2014), [doi:10.1103/PhysRevD.89.102002](https://doi.org/10.1103/PhysRevD.89.102002)
 - **星曆與測站資料**：JPL DE440 星曆（R. S. Park, W. M. Folkner, J. G. Williams, D. H. Boggs, AJ 161, 105 (2021), [doi:10.3847/1538-3881/abd414](https://doi.org/10.3847/1538-3881/abd414)）；地球定向與 DSN 測站座標取自 NAIF（JPL）。
+- **對照的已發表結果（P9）**：A. Fienga, A. Di Ruscio, L. Bernus, P. Deram, D. Durante, J. Laskar, L. Iess, "New constraints on the location of P9 obtained with the INPOP19a planetary ephemeris", A&A 640, A6 (2020), [doi:10.1051/0004-6361/202037919](https://doi.org/10.1051/0004-6361/202037919)。App 只引用它的表 3，沒有用它的資料。
 
 ## 版本與回報
 
-- 目前版本 0.2.7。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
+- 目前版本 0.2.8。版本號與程式雜湊顯示在 App「怎麼讀」那一節底部，匯出的 JSON 裡也有。
 - 這個倉庫就是網站本身，全是靜態檔，不需要伺服器。
 - 問題、建議或想拿它測什麼，歡迎開 Issue。
 
@@ -134,7 +136,7 @@ CSV or TSV with a header row, one observation per row. Time as decimal year, JD,
 
 ### Checked
 
-The built-in computation was compared item by item with the original research model; pre-registered synthetic tests (criteria frozen before the run) passed 8/8 (with the original model's settings; localization coverage with the defaults has not been re-checked). Example: preset J at 100 AU, 768 directions, default settings: 99% limits of 0.0045–18 Earth masses depending on direction (median 0.042); the original model gives 0.0078–0.075 (median 0.028). On a very old Android 10 tablet, 768 directions take 10–16 s and 3,072 directions 38–64 s.
+The built-in computation was compared item by item with the original research model; pre-registered synthetic tests (criteria frozen before the run) passed 8/8 (with the original model's settings; localization coverage with the defaults has not been re-checked). Example: preset J at 100 AU, 768 directions, default settings: 99% limits of 0.0045–18 Earth masses depending on direction (median 0.042); the original model gives 0.0078–0.075 (median 0.028). Compared with a published result (Fienga et al. 2020, INPOP19a constraints on the location of P9): when a distance of 400 AU or more is computed, the readout card lists an "exclusion distance on the ecliptic" next to that paper. With the defaults the built-in data exclude 5 Earth masses in every ecliptic direction out to about 400–480 AU (the paper: 500–600 AU); the exclusion thresholds differ a lot (Δχ² of about 6–12 here, about 920 for the paper's χ² criterion), and with the same threshold the built-in data reach only about 210–350 AU, so the App's data are weaker than the full ephemeris data and the numbers are not directly comparable. The loosest direction lies in the same part of the sky as the paper's most acceptable zone (ecliptic longitude about 17°), and the direction where the ring absorbs most is about 25° from the zones where the paper reports the ring mass being fitted lower. On a very old Android 10 tablet, 768 directions take 10–16 s and 3,072 directions 38–64 s.
 
 ### Limitations
 
@@ -150,8 +152,8 @@ The built-in computation was compared item by item with the original research mo
 
 ### Data sources
 
-Full citations are in the Chinese section above and in the App's last section. Please cite the original sources when publishing results based on these data: Di Ruscio et al. 2020 (A&A 640, A7; data from the INPOP team's APDB), NASA/JPL Solar System Dynamics (retrieved 2026-10-20), Konopliv et al. 2011, Hees et al. 2014, and the JPL DE440 ephemeris (Park et al. 2021).
+Full citations are in the Chinese section above and in the App's last section. Please cite the original sources when publishing results based on these data: Di Ruscio et al. 2020 (A&A 640, A7; data from the INPOP team's APDB), NASA/JPL Solar System Dynamics (retrieved 2026-10-20), Konopliv et al. 2011, Hees et al. 2014, and the JPL DE440 ephemeris (Park et al. 2021). The comparison quotes Table 3 of Fienga et al. 2020 (A&A 640, A6) and uses none of its data.
 
 ### Version and feedback
 
-Version 0.2.7; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.
+Version 0.2.8; the version and code hash are shown at the bottom of the App's "How to read" section and in every JSON export. This repository is the website itself (static files only). Questions and suggestions are welcome as Issues.

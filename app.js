@@ -7,6 +7,7 @@ import { parseTable, timeOf, buildUploadedNode, arcsecToKm, ARCSEC } from "./eng
 import { CANDIDATES, massGrid, currentPosterior, drawTruths, pairedSE } from "./engine/plan.js";
 import { gofCandidates } from "./engine/gof.js";
 import { nightPlan, jdOfDate, eclToEq } from "./engine/sky.js";
+import { eclipticExclusion, FIENGA2020, TIDAL_MIN_R } from "./engine/tidal.js";
 
 const DATA_URL = new URL("./data/nodes.json", import.meta.url).href;
 const RADII = [50, 100, 200, 400, 800];
@@ -520,7 +521,7 @@ function gofLines() {
 // ── 讀出、可信度、摘要表 ──
 async function renderReadout() {
   const R = state.view, f = R && finest(R), el = $("#readout");
-  if (!f) { el.textContent = T("還沒算。", "Not computed yet."); $("#summary").innerHTML = ""; return; }
+  if (!f) { el.textContent = T("還沒算。", "Not computed yet."); $("#summary").innerHTML = ""; $("#tidal").innerHTML = ""; return; }
   let ro = state.readouts[`${R}_${f.nside}`];
   if (!ro) {
     if (!state.detected) ro = { detected: false, radiusDeg: 180 };
@@ -570,6 +571,23 @@ async function renderReadout() {
     return `<tr><td>${R2} AU</td><td>${fmt(x.min)}</td><td>${fmt(x.median)}</td><td>${fmt(x.max)}</td><td>${x.tidalMedian.toExponential(2)}</td><td>${npix(g.nside)}</td><td>${g.seconds.toFixed(1)}</td><td>${Math.round(100 * x.exactShare)}%</td></tr>`;
   });
   t.innerHTML = `<thead><tr><th>${T("距離", "Distance")}</th><th>${T("最緊", "Tightest")}</th><th>${T("中位數", "Median")}</th><th>${T("最鬆", "Loosest")}</th><th>${T("中位數÷R³", "Median÷R³")}</th><th>${T("方向", "Directions")}</th><th>${T("秒", "s")}</th><th>${T("精確算", "Exact")}</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+  $("#tidal").innerHTML = tidalHtml();
+}
+// 物理強化 2：黃道上的排除距離（照潮汐比例換算），對照 Fienga et al. 2020（engine/tidal.js；04_物理強化.md「2」）
+function tidalHtml() {
+  const Rs = Object.keys(state.results).map(Number).filter((R) => R >= TIDAL_MIN_R).sort((a, b) => a - b);
+  if (!Rs.length) return T(`要和已發表的 P9 約束（Fienga et al. 2020）對照，加算 ${TIDAL_MIN_R} AU 以上的距離。`,
+    `To compare with the published P9 constraints (Fienga et al. 2020), add a distance of ${TIDAL_MIN_R} AU or more.`);
+  const R = Rs[Rs.length - 1], g = finest(R), ro = eclipticExclusion(g.rows, g.summary.loose, R);
+  const tApp = Number.isFinite(state.lim) ? (-2 * state.lim).toFixed(1) : "?";
+  const [a5, b5] = FIENGA2020.bracket[5], [a10, b10] = FIENGA2020.bracket[10];
+  const cmp = T(`對照：Fienga et al. 2020 用 INPOP19a（全部星曆資料，每個位置把整個星曆重擬合，χ² 準則 3σ）得到 5 地球質量在 ${a5}–${b5} AU、10 地球質量在 ${a10}–${b10} AU 之間開始有可接受的區域。兩邊的資料和準則都不同（他們的門檻是 Δχ² 約 ${FIENGA2020.dchi2}，這裡是 ${tApp}），數字不能直接比；見「怎麼讀」。`,
+    `Compare: Fienga et al. 2020, with INPOP19a (all ephemeris data, the whole ephemeris refitted for every position, a 3σ χ² criterion), find acceptable zones starting between ${a5} and ${b5} AU for 5 Earth masses and between ${a10} and ${b10} AU for 10 Earth masses. Data and criteria differ (their threshold is Δχ² ≈ ${FIENGA2020.dchi2}, here ${tApp}), so the numbers are not directly comparable; see “How to read”.`);
+  const head = T(`<b>黃道上的排除距離</b>（${R} AU、黃緯 0° 那一圈 ${ro.n} 個方向）：`, `<b>Exclusion distance on the ecliptic</b> (${R} AU, the ${ro.n} directions at ecliptic latitude 0°): `);
+  if (ro.unbounded) return head + T("黃道上有方向沒有資訊，給不出來。", "some ecliptic directions carry no information, so none is given.") + " " + cmp;
+  if (ro.allExcluded) return head + T("黃道上每個方向的質量都被排除（有偵測），不適用。", "every mass is excluded in every ecliptic direction (a detection), so this does not apply.");
+  return head + T(`最鬆的方向在黃經 ${ro.lam.toFixed(0)}°，上限 ${fmt(ro.E)} 地球質量。這麼遠時上限和距離的三次方成正比（潮汐），所以黃道上每個方向都排除 5 地球質量到約 <b>${Math.round(ro.Y[5])} AU</b>、10 地球質量到約 <b>${Math.round(ro.Y[10])} AU</b>（換算誤差 ≤ 1%；只看黃道，黃極附近鬆得多）。`,
+    `the loosest direction is at ecliptic longitude ${ro.lam.toFixed(0)}°, upper limit ${fmt(ro.E)} Earth masses. At these distances the limit scales with the cube of the distance (tidal), so every ecliptic direction excludes 5 Earth masses out to about <b>${Math.round(ro.Y[5])} AU</b> and 10 Earth masses out to about <b>${Math.round(ro.Y[10])} AU</b> (scaling error ≤ 1%; ecliptic only, near the ecliptic poles the limits are much looser).`) + " " + cmp;
 }
 function renderTrust() {
   const el = $("#trust");
